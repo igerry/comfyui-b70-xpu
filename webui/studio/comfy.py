@@ -52,6 +52,11 @@ class Comfy:
                         else:
                             continue
                         callback = self._listeners.get(data.get("prompt_id"))
+                        if callback is None and kind == "text" and not data.get("prompt_id") and len(self._listeners) == 1:
+                            # ComfyUI 0.49 sends the streamed text from a decoder thread, where the prompt-id context
+                            # variable is unset, so the frame carries an empty prompt id. The studio runs one prompt
+                            # at a time: the only prompt being listened to is the one writing.
+                            callback = next(iter(self._listeners.values()))
                         if callback:
                             try:
                                 callback(kind, data)

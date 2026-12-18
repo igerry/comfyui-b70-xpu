@@ -136,15 +136,24 @@ class Jobs:
                           "generate": round(self.estimator.generate(job["task"], job["options"], n))}
         if expanding:
             job.update(status="expanding", stage="AI 正在把你的描述写成完整提示词")
-            graph, node = task.expand(job, names, job["images"])
-            t0 = time.time()
-            try:
-                entry = await self.comfy.run(graph, self._on_event(job), on_submit=lambda pid: job.update(prompt_id=pid))
-            finally:
-                job.pop("draft_raw", None)
-            job["t_expand"] = round(time.time() - t0, 1)   # for estimates.py
-            job["expanded_raw"] = _text_output(entry, node)
-            task.apply_raw(job, job["expanded_raw"])
+            for attempt in range(2):
+                # The expander now and then drops section labels (1 in 4 ref-mode takes on 12-18); a second draw
+                # with another seed is cheaper than failing the job.
+                graph, node = task.expand(job, names, job["images"])
+                t0 = time.time()
+                try:
+                    entry = await self.comfy.run(graph, self._on_event(job), on_submit=lambda pid: job.update(prompt_id=pid))
+                finally:
+                    job.pop("draft_raw", None)
+                job["t_expand"] = round(time.time() - t0, 1)   # for estimates.py
+                job["expanded_raw"] = _text_output(entry, node)
+                try:
+                    task.apply_raw(job, job["expanded_raw"])
+                    break
+                except StudioError as e:
+                    if e.code != "bad_expansion" or attempt or job.get("cancel"):
+                        raise
+                    job["seed"] = job["seed"] % 2 ** 48 + 1   # tasks.new_seed's range
         elif not job.get("final"):
             task.plain(job)
         if job.get("cancel"):
