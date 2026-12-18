@@ -1,5 +1,8 @@
 #!/bin/bash
-# Runs the four models against a ComfyUI server and prints the server-side seconds of every run.
+# Runs every model against a ComfyUI server and prints the server-side seconds of every run:
+# H3, Krea-2, Qwen-Image 2.1, Music 3, then H3-Image, FLUX 3 Klein and ACE Music V1 Flash (newmodels_bench.py,
+# which needs ComfyUI's own Python for the template files: NM_PYTHON, default the same python3; inside the image
+# python3 is ComfyUI's). NM=0 skips the three newer models.
 # usage: suite.sh [tag=run] [host=http://127.0.0.1:8188]
 # Needs python3 (standard library only), the model files listed in the README, and a first-frame
 # image named cat.jpeg (or H3_IMAGE=<name>) in ComfyUI/input.
@@ -30,5 +33,16 @@ echo "== Music 3, 120 s, 30 steps: fp16 DiT x2, INT8 DiT x2 (same lyrics, new se
 m3 ${T}_m3_a 601; m3 ${T}_m3_b 602; export M3_DIT=int8_convrot; m3 ${T}_m3i_a 601; m3 ${T}_m3i_b 602
 echo "== Music 3 INT8 DiT, new song (text-encoder seed changes, so the token stage runs again)"
 M3_TE_SEED=3001 m3 ${T}_m3n_a 3001; M3_TE_SEED=3002 m3 ${T}_m3n_b 3002; unset M3_DIT
+if [ "${NM:-1}" = 1 ]; then
+  NMP=${NM_PYTHON:-$P}; NNP=" A small red kite flies high in the sky."
+  nm() { timeout ${TO:-900} $NMP newmodels_bench.py "$@" $HOST 2>&1 | c; }
+  echo "== H3-Image 4 MP (first, resident, new prompt), 16 MP (template default) x2"
+  H3I_MP=4 nm h3img ${T}_h3img_a 801; H3I_MP=4 nm h3img ${T}_h3img_b 802; H3I_MP=4 NM_PROMPT_SUFFIX="$NNP" nm h3img ${T}_h3img_np 803
+  H3I_MP=16 TO=1800 nm h3img ${T}_h3img16_a 804; H3I_MP=16 TO=1800 nm h3img ${T}_h3img16_b 805
+  echo "== FLUX 3 Klein distilled 1024 (first, resident x2, new prompt)"
+  nm flux3 ${T}_f3_a 811; nm flux3 ${T}_f3_b 812; nm flux3 ${T}_f3_c 813; NM_PROMPT_SUFFIX="$NNP" nm flux3 ${T}_f3_np 814
+  echo "== ACE Music V1 Flash 60 s (first, new diffusion seed, new song x2)"
+  nm ace ${T}_ace_a 7; nm ace ${T}_ace_b 8; ACE_SONG_SEED=43 nm ace ${T}_ace_n1 9; ACE_SONG_SEED=44 nm ace ${T}_ace_n2 10
+fi
 echo "== routing counters"; COMFY_HOST=$HOST $P xpu_status.py | awk '/runtime providers|comfy_kitchen XPU|rejected/ {print; next} /Attention calls|INT8 FFN calls|Fused paths/ {p=1} p' | cut -c1-160 | head -40
 echo "=== SUITE DONE ==="

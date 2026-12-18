@@ -11,6 +11,9 @@ NODE_DISPLAY_NAME_MAPPINGS = {}
 # Resolve package directory (works regardless of how we're loaded)
 _DIR = os.path.dirname(os.path.abspath(__file__))
 _PKG = "ComfyUI-OmniXPU"
+# ComfyUI registers directory custom nodes under their full path. Our named
+# child modules need this package alias for imports from the plugin root.
+sys.modules.setdefault(_PKG, sys.modules[__name__])
 
 
 def _load(rel_path, mod_name):
@@ -108,6 +111,16 @@ try:
                 log.info("[OmniXPU] Music 3 fused GLU not enabled: %s", why)
         except Exception as e:
             log.warning("[OmniXPU] Music 3 fused GLU fix failed: %s", e)
+
+        # 2026-12-18: torch XPU bf16 SDPA returns NaN for long queries against < 128 keys (broke ACE songs);
+        # those calls run in fp32. OMNIXPU_SDPA_TINY_KV=0 disables.
+        try:
+            tkv = _load("fixes/xpu_sdpa_tiny_kv.py", f"{_PKG}.fixes.xpu_sdpa_tiny_kv")
+            ok, why = tkv.apply()
+            if not ok:
+                log.info("[OmniXPU] tiny-kv SDPA guard not enabled: %s", why)
+        except Exception as e:
+            log.warning("[OmniXPU] tiny-kv SDPA guard failed: %s", e)
 
         # Load diagnostics node
         _load("nodes/__init__.py", f"{_PKG}.nodes")

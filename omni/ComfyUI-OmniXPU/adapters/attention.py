@@ -1,6 +1,10 @@
+import glob
+import hashlib
 import logging
 import os
 import sys
+from importlib.machinery import EXTENSION_SUFFIXES
+from pathlib import Path
 
 import torch
 
@@ -17,10 +21,18 @@ _attention_route_counts = {}
 _attention_failed_contracts = set()
 _attention_experimental_warning_emitted = False
 _attention_traced_contracts = set()
+_vision_status = None
 
 _MINIMAX_H3_H56_CUTE_MIN_SEQUENCE = 31
 _MINIMAX_H3_VAE_D64_CUTE_MIN_SEQUENCE = 6
+_CUTE_D128_MAX_DENSE_ELEMENTS = (1 << 31) - 1
+# Short rectangular queries can lose their CUTE advantage to tail work.
+_BMG_D128_PREFIX_MIN_QUERY = 2048
 _VALIDATE_OUTPUT_ENV = "OMNIXPU_VALIDATE_ATTENTION_OUTPUT"
+_MASKED_D128_DSO_ENV = "OMNIXPU_EXPERIMENTAL_MASKED_D128_DSO"
+_MASKED_D128_SHA_ENV = "OMNIXPU_EXPERIMENTAL_MASKED_D128_SHA256"
+_MASKED_D128_PARTITIONS_ENV = "OMNIXPU_EXPERIMENTAL_MASKED_D128_PARTITIONS"
+_masked_d128_loaded = None
 
 # ── Attention backend selection ──────────────────────────────────────────────
 # OMNI_ATTN_BACKEND selects which attention routing policy the patched ComfyUI
@@ -37,8 +49,8 @@ _VALIDATE_OUTPUT_ENV = "OMNIXPU_VALIDATE_ATTENTION_OUTPUT"
 #   esimd            — omni_xpu_kernel.sdp (hand-written ESIMD flash attention;
 #                      ~6% faster on large self-attn but fp16 accumulator).
 #   torch            — no cute/esimd; always fall back to PyTorch SDPA.
-# The cute backend prefers the packaged omni_xpu_kernel.cute module and falls back
-# to a raw .so (OMNI_CUTE_FMHA_SO overrides the path).
+# The cute backend prefers the packaged omni_xpu_kernel.cute module and falls
+# back to a raw native extension (OMNI_CUTE_FMHA_SO overrides the path).
 #
 # Windows defaults to the upstream PyTorch SDPA path. ESIMD remains available
 # only through an explicit OMNI_ATTN_BACKEND=esimd opt-in.
@@ -50,6 +62,8 @@ _torch_sdpa_count = 0
 
 
 def _record_attention_route(route):
+    if torch.compiler.is_compiling():
+        return 0
     count = _attention_route_counts.get(route, 0) + 1
     _attention_route_counts[route] = count
     return count
@@ -117,6 +131,8 @@ def _trace_attention_contract(
     skip_reshape,
     skip_output_reshape,
 ):
+    if torch.compiler.is_compiling():
+        return
     if not _TRACE_CONTRACTS:
         return
     contract = (
@@ -155,11 +171,6 @@ def _trace_attention_contract(
     )
 
 
-# Torch minors this adapter may route to CUTE on. Upstream pins (2, 11); the
-# kernels are built against the running torch, so its minor is allowed too.
-_OMNI_TORCH_MINORS = {(2, 11), (2, 12), (2, 13), (2, 14)}
-
-
 _torch_major_minor_cache = None
 
 
@@ -177,6 +188,20 @@ def _torch_major_minor_uncached():
         return int(components[0]), int(components[1])
     except (AttributeError, IndexError, ValueError):
         return None
+
+
+# Keep this closed: a kernel capability bit does not validate a future Torch
+# minor or a different device target for these workflow-specific routes.
+_VALIDATED_ROUTED_TORCH_BY_TARGET = {
+    "ptl-h": frozenset({(2, 11), (2, 12)}),
+    "bmg": frozenset({(2, 11), (2, 12), (2, 13), (2, 14)}),
+}
+
+
+def _torch_supports_versioned_routes():
+    version = _torch_major_minor()
+    target = _omni_xpu_target()
+    return version in _VALIDATED_ROUTED_TORCH_BY_TARGET.get(target, ())
 
 
 _omni_xpu_target_cache = (False, None)
@@ -208,14 +233,14 @@ def _use_ptl_torch_sdpa(
     skip_reshape,
     skip_output_reshape,
 ):
-    """Select only workflow shapes validated on PTL-H with Torch 2.11."""
+    """Select the guarded PTL-H workflow shapes on validated Torch minors."""
     is_zimage = heads == 30 and q_len in (64, 1024, 1088)
     is_krea2 = heads == 48 and q_len == 4192
     return (
         _backend == "auto"
         and _backend_name == "cute"
         and _omni_xpu_target() == "ptl-h"
-        and _torch_major_minor() in _OMNI_TORCH_MINORS
+        and _torch_supports_versioned_routes()
         and q.dtype == torch.bfloat16
         and dim_head == 128
         and q_len == kv_len
@@ -259,19 +284,44 @@ def _is_minimax_h3_h56_bhld(tensor, seq):
     )
 
 
-def _is_minimax_h3_vae_d64_bhld(tensor, seq, *, value):
+def _is_minimax_h3_vae_d64_bhld(tensor, seq, batch, *, value):
     try:
         shape = tuple(tensor.shape)
         strides = tuple(tensor.stride())
     except (AttributeError, TypeError):
         return False
-    sequence_stride = 32 * (3 * 64 if value else 64)
-    head_stride = 3 * 64 if value else 64
-    return (
-        shape == (1, 32, seq, 64)
-        and strides
-        == (seq * sequence_stride, head_stride, sequence_stride, 1)
-    )
+    if shape != (batch, 32, seq, 64):
+        return False
+    packed = (seq * 32 * 3 * 64, 3 * 64, 32 * 3 * 64, 1)
+    separate = (seq * 32 * 64, 64, 32 * 64, 1)
+    return strides == packed if value else strides in (separate, packed)
+
+
+def _minimax_h3_vae_d64_qk_for_native(tensor):
+    if tensor.stride()[1] == 64:
+        return tensor
+    # ComfyUI 0.37 keeps Q/K as slices of packed [Q,K,V] after in-place
+    # RMS/RoPE. The native B1 kernel needs dense BLHD-backed Q/K; V keeps its
+    # validated interleaved view. Materialize only the two required carriers.
+    return tensor.transpose(1, 2).contiguous().transpose(1, 2)
+
+
+def _run_minimax_h3_vae_d64(q, k, v, batch, seq, heads, width):
+    if batch == 1:
+        out = _backend_sdp.sdp_minimax_h3_vae_d64(
+            _minimax_h3_vae_d64_qk_for_native(q),
+            _minimax_h3_vae_d64_qk_for_native(k), v,
+        )
+        return out.transpose(1, 2).reshape(batch, seq, heads * width)
+    pieces = []
+    for index in range(batch):
+        q_part = _minimax_h3_vae_d64_qk_for_native(q[index:index + 1])
+        k_part = _minimax_h3_vae_d64_qk_for_native(k[index:index + 1])
+        out = _backend_sdp.sdp_minimax_h3_vae_d64(
+            q_part, k_part, v[index:index + 1],
+        )
+        pieces.append(out.transpose(1, 2).reshape(1, seq, heads * width))
+    return torch.cat(pieces, dim=0)
 
 
 def _use_bmg_minimax_h3_vae_d64(
@@ -292,7 +342,7 @@ def _use_bmg_minimax_h3_vae_d64(
     return (
         _backend_name == "cute"
         and _omni_xpu_target() == "bmg"
-        and _torch_major_minor() in _OMNI_TORCH_MINORS
+        and _torch_supports_versioned_routes()
         and callable(capability)
         and capability()
         and q.dtype == torch.float16
@@ -301,16 +351,16 @@ def _use_bmg_minimax_h3_vae_d64(
         and q.device.type == "xpu"
         and k.device == q.device
         and v.device == q.device
-        and b == 1
+        and 1 <= b <= 4
         and heads == 32
         and dim_head == 64
         and q_len == kv_len
         and q_len >= _MINIMAX_H3_VAE_D64_CUTE_MIN_SEQUENCE
         and skip_reshape
         and not skip_output_reshape
-        and _is_minimax_h3_vae_d64_bhld(q, q_len, value=False)
-        and _is_minimax_h3_vae_d64_bhld(k, q_len, value=False)
-        and _is_minimax_h3_vae_d64_bhld(v, q_len, value=True)
+        and _is_minimax_h3_vae_d64_bhld(q, q_len, b, value=False)
+        and _is_minimax_h3_vae_d64_bhld(k, q_len, b, value=False)
+        and _is_minimax_h3_vae_d64_bhld(v, q_len, b, value=True)
     )
 
 
@@ -330,7 +380,7 @@ def _use_workflow_cute_d120(
         _backend == "auto"
         and _backend_name == "cute"
         and _omni_xpu_target() in ("ptl-h", "bmg")
-        and _torch_major_minor() in _OMNI_TORCH_MINORS
+        and _torch_supports_versioned_routes()
         and callable(capability)
         and capability()
         and q.dtype == torch.float16
@@ -362,6 +412,100 @@ def _is_dense_bld(tensor, batch, seq, width):
         and len(strides) == 3
         and strides == (seq * width, width, 1)
     )
+
+
+def _b1_dense_segment_bhld(tensor, seq, heads, dim_head, skip_reshape):
+    """Normalize only the unused B1 stride of a dense sequence slice."""
+    width = heads * dim_head
+    if skip_reshape:
+        shape = (1, heads, seq, dim_head)
+        if tuple(tensor.shape) != shape:
+            return None
+        stride = tuple(tensor.stride())
+        if len(stride) != 4 or stride[3] != 1:
+            return None
+        packed = stride[1:3] == (seq * dim_head, dim_head)
+        blhd_backed = stride[1:3] == (dim_head, width)
+        if not (packed or blhd_backed):
+            return None
+        return tensor.as_strided(
+            shape, (seq * width, stride[1], stride[2], 1),
+            tensor.storage_offset(),
+        )
+    shape = (1, seq, width)
+    if tuple(tensor.shape) != shape or tuple(tensor.stride())[1:] != (width, 1):
+        return None
+    normalized = tensor.as_strided(
+        shape, (seq * width, width, 1), tensor.storage_offset()
+    )
+    return normalized.view(1, seq, heads, dim_head).transpose(1, 2)
+
+
+def _prepare_experimental_masked_d128(
+    q, k, v, mask, b, heads, dim_head, q_len, kv_len,
+    skip_reshape, attn_precision, kwargs,
+):
+    """Opt-in actual-bool-mask sidecar; default and unsupported calls are unchanged."""
+    variant = os.environ.get(_MASKED_D128_PARTITIONS_ENV)
+    if not (variant in ("1", "4", "direct") and os.environ.get(_MASKED_D128_DSO_ENV)
+            and os.environ.get(_MASKED_D128_SHA_ENV)
+            and _backend_name == "cute" and _omni_xpu_target() == "bmg"
+            and _torch_supports_versioned_routes()
+            and not torch.compiler.is_compiling()
+            and b == 1 and heads == 32 and dim_head == 128
+            and q_len > 0 and kv_len > 0
+            and q.dtype == k.dtype == v.dtype == torch.bfloat16
+            and q.device.type == "xpu" and k.device == q.device == v.device
+            and mask is not None and mask.device == q.device
+            and mask.dtype == torch.bool and mask.ndim == 2
+            and tuple(mask.shape) == (q_len, kv_len)
+            and mask.is_contiguous()
+            and attn_precision is None
+            and not kwargs.get("is_causal", False)
+            and not kwargs.get("dropout_p", 0.0)
+            and not kwargs.get("enable_gqa", False)
+            and "scale" not in kwargs
+            and kwargs.get("_inside_attn_wrapper", True) is True
+            and not (set(kwargs) - {"transformer_options", "is_causal", "dropout_p",
+                                    "enable_gqa", "_inside_attn_wrapper"})
+            and not any(getattr(t, "requires_grad", False) for t in (q, k, v))
+            and q_len * 4096 <= _CUTE_D128_MAX_DENSE_ELEMENTS
+            and kv_len * 4096 <= _CUTE_D128_MAX_DENSE_ELEMENTS
+            and q_len * kv_len <= _CUTE_D128_MAX_DENSE_ELEMENTS
+            and (variant == "direct" or
+                 int(variant) * 32 * q_len * 144 <= _CUTE_D128_MAX_DENSE_ELEMENTS)):
+        return None
+    tensors = tuple(
+        _b1_dense_segment_bhld(t, length, heads, dim_head, skip_reshape)
+        for t, length in ((q, q_len), (k, kv_len), (v, kv_len))
+    )
+    if any(t is None for t in tensors):
+        return None
+    return (variant, *tensors)
+
+
+def _run_experimental_masked_d128(prepared, mask):
+    global _masked_d128_loaded
+    configured_path = os.environ[_MASKED_D128_DSO_ENV]
+    expected = os.environ[_MASKED_D128_SHA_ENV]
+    identity = (configured_path, expected)
+    if _masked_d128_loaded != identity:
+        if _masked_d128_loaded is not None:
+            raise RuntimeError("masked D128 sidecar identity cannot change in process")
+        path = Path(configured_path).resolve()
+        if len(expected) != 64 or not path.is_file():
+            raise RuntimeError("masked D128 sidecar path/SHA is incomplete")
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        if digest != expected:
+            raise RuntimeError("masked D128 sidecar SHA mismatch")
+        torch.ops.load_library(str(path))
+        _masked_d128_loaded = identity
+    if prepared[0] == "direct":
+        op = torch.ops.qwen21_masked_direct_d128.sdp_direct
+    else:
+        namespace = torch.ops.qwen21_masked_d128
+        op = namespace.sdp if prepared[0] == "1" else namespace.sdp_split4
+    return op(*prepared[1:], mask)
 
 
 _ANIMATE2_CROSS_ENV = "OMNIXPU_ANIMATE2_CROSS"
@@ -433,20 +577,6 @@ def _is_animate2_cute_shape(b, heads, dim_head, q_len, kv_len, dtype):
     )
 
 
-def _is_qwen_image21_cute_shape(b, heads, dim_head, q_len, kv_len, dtype):
-    """Qwen-Image 2.1 image rows attending to prefix + image rows; see patch_attn_qwen21_cute.py."""
-    if os.environ.get("OMNIXPU_QWEN21_CUTE", "1").strip().lower() in ("", "0", "false", "no", "off"):
-        return False
-    return (
-        b == 1
-        and heads == 32
-        and dim_head == 128
-        and dtype == torch.bfloat16
-        and q_len < kv_len
-        and q_len >= 1024
-        and kv_len >= int(os.environ.get("OMNIXPU_QWEN21_CUTE_MIN_KV", "7168"))
-    )
-
 
 def _prepare_bmg_d128_bhld_cute(
     q,
@@ -459,10 +589,26 @@ def _prepare_bmg_d128_bhld_cute(
     kv_len,
     skip_reshape,
     skip_output_reshape,
+    mask,
+    attn_precision,
+    kwargs,
 ):
     capability = getattr(_backend_sdp, "supports_d128_bhld", None)
     self_attention = q_len == kv_len and q_len >= 768
     cross_attention = kv_len == 1024 and q_len >= 1024
+    prefix_rectangular = (
+        b == 1
+        and heads == 32
+        and q_len >= _BMG_D128_PREFIX_MIN_QUERY
+        and kv_len > q_len
+        and mask is None
+        and attn_precision is None
+        and not kwargs.get("is_causal", False)
+        and not kwargs.get("dropout_p", 0.0)
+        and not any(getattr(t, "requires_grad", False) for t in (q, k, v))
+        and q_len * heads * dim_head <= _CUTE_D128_MAX_DENSE_ELEMENTS
+        and kv_len * heads * dim_head <= _CUTE_D128_MAX_DENSE_ELEMENTS
+    )
     minimax_h3_attention = (
         b == 1
         and heads == 56
@@ -480,12 +626,12 @@ def _prepare_bmg_d128_bhld_cute(
         or (b == 1 and cross_attention)
         or minimax_h3_attention
         or animate2_attention
-        or _is_qwen_image21_cute_shape(b, heads, dim_head, q_len, kv_len, q.dtype)
+        or prefix_rectangular
     )
     if not (
         _backend_name == "cute"
         and _omni_xpu_target() == "bmg"
-        and _torch_major_minor() in _OMNI_TORCH_MINORS
+        and _torch_supports_versioned_routes()
         and callable(capability)
         and capability()
         and (
@@ -503,7 +649,13 @@ def _prepare_bmg_d128_bhld_cute(
     ):
         return None
 
-    if skip_reshape:
+    if prefix_rectangular:
+        q_bhld = _b1_dense_segment_bhld(q, q_len, heads, dim_head, skip_reshape)
+        k_bhld = _b1_dense_segment_bhld(k, kv_len, heads, dim_head, skip_reshape)
+        v_bhld = _b1_dense_segment_bhld(v, kv_len, heads, dim_head, skip_reshape)
+        if any(tensor is None for tensor in (q_bhld, k_bhld, v_bhld)):
+            return None
+    elif skip_reshape:
         q_bhld, k_bhld, v_bhld = q, k, v
     else:
         width = heads * dim_head
@@ -558,7 +710,7 @@ def _use_bmg_wan22_cute_cross(
     return (
         _backend_name == "cute"
         and _omni_xpu_target() == "bmg"
-        and _torch_major_minor() in _OMNI_TORCH_MINORS
+        and _torch_supports_versioned_routes()
         and callable(capability)
         and capability()
         and q.dtype == torch.float16
@@ -576,19 +728,27 @@ def _use_bmg_wan22_cute_cross(
     )
 
 
-def _default_cute_so():
+def _default_cute_extension():
     # Ship next to the omni_xpu_kernel package by default.
     try:
         import omni_xpu_kernel as pkg
 
         d = os.path.dirname(os.path.abspath(pkg.__file__))
-        return os.path.join(d, "cute", "cute_fmha_torch.so")
+        root = os.path.join(d, "cute", "cute_fmha_torch")
+        for suffix in (*EXTENSION_SUFFIXES, ".pyd", ".so"):
+            exact = root + suffix
+            if os.path.isfile(exact):
+                return exact
+            matches = sorted(glob.glob(root + "*" + suffix))
+            if matches:
+                return matches[0]
+        return root + (".pyd" if sys.platform == "win32" else ".so")
     except Exception:
         return ""
 
 
 def _load_cute_backend():
-    # Preferred: the packaged submodule (handles .so location + torch op load).
+    # Preferred: the packaged submodule handles native extension discovery.
     try:
         from omni_xpu_kernel import cute as _cute
 
@@ -596,15 +756,29 @@ def _load_cute_backend():
             return _cute, None
     except Exception:
         pass
-    # Fallback: load a raw .so directly (dev / override via OMNI_CUTE_FMHA_SO).
-    so = os.environ.get("OMNI_CUTE_FMHA_SO", "") or _default_cute_so()
-    if not so or not os.path.exists(so):
-        return None, f"cute backend unavailable (.so not found: {so})"
+    # Fallback: load a raw extension directly (development/path override).
+    extension = (
+        os.environ.get("OMNI_CUTE_FMHA_SO", "")
+        or _default_cute_extension()
+    )
+    if not extension or not os.path.exists(extension):
+        return None, (
+            "cute backend unavailable "
+            f"(native extension not found: {extension})"
+        )
     try:
-        torch.ops.load_library(so)
+        torch.ops.load_library(extension)
         fn = torch.ops.cute_fmha.sdp
 
         class _Wrap:
+            @staticmethod
+            def supports_fp32_d72_bhld():
+                return hasattr(torch.ops.cute_fmha, "sdp_bhld_fp32_d72")
+
+            @staticmethod
+            def sdp_bhld_fp32_d72(q, k, v):
+                return torch.ops.cute_fmha.sdp_bhld_fp32_d72(q, k, v)
+
             @staticmethod
             def sdp(q, k, v):
                 return fn(q, k, v)
@@ -658,11 +832,12 @@ def get_stats():
         "reasons": dict(_attention_fallback_reasons),
         "routes": dict(_attention_route_counts),
         "quarantined_contracts": len(_attention_failed_contracts),
+        "vision": _vision_status() if _vision_status is not None else None,
     }
 
 
 def apply():
-    global _backend_sdp, _backend_name
+    global _backend_sdp, _backend_name, _vision_status
     import sys
 
     probe = sys.modules.get("ComfyUI-OmniXPU.probe")
@@ -770,6 +945,9 @@ def apply():
                 kv_len,
                 skip_reshape,
                 skip_output_reshape,
+                mask,
+                attn_precision,
+                kwargs,
             )
             if target == "bmg"
             else None
@@ -833,9 +1011,42 @@ def apply():
             and bmg_minimax_h3_vae_d64_contract not in _attention_failed_contracts
         )
 
+        masked_prepared = _prepare_experimental_masked_d128(
+            q, k, v, mask, b, heads, dim_head, q_len, kv_len,
+            skip_reshape, attn_precision, kwargs,
+        ) if target == "bmg" else None
+        masked_contract = (
+            "masked_d128", masked_prepared[0], q_len, kv_len,
+            tuple(q.stride()), tuple(k.stride()), tuple(v.stride()),
+        ) if masked_prepared is not None else None
+        if masked_contract is not None and masked_contract not in _attention_failed_contracts:
+            try:
+                out = _run_experimental_masked_d128(masked_prepared, mask)
+                if not torch.compiler.is_compiling():
+                    _cute_call_count += 1
+                route = ("bmg_b1_bf16_d128_masked_direct"
+                         if masked_prepared[0] == "direct" else
+                         "bmg_b1_bf16_d128_masked_split" + masked_prepared[0])
+                _record_attention_route(route)
+                log_debug_event(
+                    "kernel", "attention",
+                    {"q": masked_prepared[1], "k": masked_prepared[2],
+                     "v": masked_prepared[3], "mask": mask},
+                    details={"backend": "cute", "route": route},
+                )
+                if skip_output_reshape:
+                    return out
+                return out.transpose(1, 2).reshape(b, q_len, heads * dim_head)
+            except Exception as error:
+                if is_fatal_accelerator_error(error):
+                    raise
+                _attention_failed_contracts.add(masked_contract)
+                log.warning("[OmniXPU] experimental masked D128 route failed "
+                            "for Q=%d KV=%d; using Torch: %s", q_len, kv_len, error)
+
         # Constraint check
         reasons = []
-        if b != 1 and bmg_d128_prepared is None:
+        if b != 1 and bmg_d128_prepared is None and not use_bmg_minimax_h3_vae_d64:
             reasons.append(f"batch={b}")
         if (
             bmg_d128_contract is not None
@@ -857,10 +1068,11 @@ def apply():
 
         selected_sdp = _backend_sdp
         selected_backend = _backend_name
-        # Torch 2.11 SDPA is faster end-to-end for the measured PTL-H D128
-        # workflow shapes. Keep this route narrower than the generic d128 CUTE
-        # domain: explicit `cute`, other platforms/versions, dtypes, head
-        # counts, and sequence lengths retain the existing policy.
+        # Torch SDPA is faster end-to-end for the measured PTL-H D128 workflow
+        # shapes. Keep this route narrower than the generic d128 CUTE domain:
+        # explicit `cute`, versions outside the validated target matrix, other
+        # platforms, dtypes, head counts, and sequence lengths retain the
+        # existing policy.
         if not reasons and _use_ptl_torch_sdpa(
             q,
             heads,
@@ -870,8 +1082,9 @@ def apply():
             skip_reshape,
             skip_output_reshape,
         ):
-            _torch_sdpa_count += 1
-            if _torch_sdpa_count <= 3:
+            if not torch.compiler.is_compiling():
+                _torch_sdpa_count += 1
+            if not torch.compiler.is_compiling() and _torch_sdpa_count <= 3:
                 log.info(
                     "[OmniXPU] attention TORCH #%d: heads=%d seq=%d dtype=%s",
                     _torch_sdpa_count,
@@ -883,7 +1096,7 @@ def apply():
                 "kernel",
                 "attention",
                 {"q": q, "k": k, "v": v},
-                details={"backend": "torch", "route": "ptl_torch211_workflow"},
+                details={"backend": "torch", "route": "ptl_torch_workflow"},
             )
             return _pytorch_fallback(
                 q,
@@ -900,14 +1113,15 @@ def apply():
         # Boogu's PTL-H/BMG D120 route consumes the exact BHLD input strides and
         # returns a BLHD-backed BHLD view.  The final transpose+reshape is a
         # metadata-only view, avoiding all layout copies.  This remains an
-        # auto-only, Torch-2.11, workflow-shape route; unsupported wheels and
-        # layouts retain the unmodified Torch fallback.
+        # auto-only route for validated target/Torch pairs and workflow shapes;
+        # unsupported wheels and layouts retain the unmodified Torch fallback.
         if not reasons and use_workflow_cute_d120:
-            _cute_call_count += 1
+            if not torch.compiler.is_compiling():
+                _cute_call_count += 1
             route_call_count = _record_attention_route(
                 "boogu_cute_d120_bhld"
             )
-            if route_call_count <= 3:
+            if 0 < route_call_count <= 3:
                 log.info(
                     "[OmniXPU] attention CUTE_D120 #%d: heads=%d seq=%d dtype=%s",
                     route_call_count,
@@ -929,7 +1143,8 @@ def apply():
         # the former as metadata-only views and pass the latter directly so
         # the public D128 op avoids three 216 MiB layout copies per H3 block.
         if not reasons and use_bmg_d128_bhld_cute:
-            _cute_call_count += 1
+            if not torch.compiler.is_compiling():
+                _cute_call_count += 1
             if heads == 56:
                 route = "minimax_h3_h56_bf16_d128_qkv_bhld"
             elif q_len == kv_len:
@@ -939,17 +1154,19 @@ def apply():
                 route = (
                     f"animate2_b{b}_{tag}_d128_q{q_len}_kv{kv_len}_cross"
                 )
+            elif b == 1 and q_len < kv_len:
+                route = "bmg_b1_bf16_d128_prefix_rectangular"
             else:
                 route = f"bmg_b{b}_bf16_d128_kv1024_cross"
             route_call_count = _record_attention_route(route)
-            if not _attention_experimental_warning_emitted:
+            if not torch.compiler.is_compiling() and not _attention_experimental_warning_emitted:
                 log.warning(
                     "[OmniXPU] experimental capability-driven BMG D128 "
                     "CUTE route enabled; set OMNI_ATTN_BACKEND=torch "
                     "to disable it if this workflow shows an issue"
                 )
                 _attention_experimental_warning_emitted = True
-            if route_call_count <= 3:
+            if 0 < route_call_count <= 3:
                 log.info(
                     "[OmniXPU] attention CUTE_BHLD_D128 #%d: "
                     "heads=%d q=%d kv=%d dtype=%s",
@@ -1019,11 +1236,12 @@ def apply():
         # rectangular contract. Use the dedicated BMG CUTE entry point so the
         # cross-attention accumulates in FP32 instead of the ESIMD FP16 path.
         if not reasons and use_bmg_wan22_cute_cross:
-            _cute_call_count += 1
+            if not torch.compiler.is_compiling():
+                _cute_call_count += 1
             route_call_count = _record_attention_route(
                 "wan22_t2v_turbo_720p_cross"
             )
-            if route_call_count <= 3:
+            if 0 < route_call_count <= 3:
                 log.info(
                     "[OmniXPU] attention CUTE_WAN22 #%d: "
                     "heads=%d q=%d kv=%d dtype=%s",
@@ -1075,10 +1293,11 @@ def apply():
         # extent. Derive all strides from the runtime sequence length and keep
         # unrelated D64 layouts on Torch SDPA.
         if not reasons and use_bmg_minimax_h3_vae_d64:
-            _cute_call_count += 1
+            if not torch.compiler.is_compiling():
+                _cute_call_count += 1
             route = "minimax_h3_video_vae_fp16_d64"
             route_call_count = _record_attention_route(route)
-            if route_call_count <= 3:
+            if 0 < route_call_count <= 3:
                 log.info(
                     "[OmniXPU] attention CUTE_H3_VAE_D64 #%d: "
                     "heads=%d seq=%d dtype=%s",
@@ -1094,9 +1313,8 @@ def apply():
                 details={"backend": "cute", "route": route},
             )
             try:
-                out = _backend_sdp.sdp_minimax_h3_vae_d64(q, k, v)
-                return out.transpose(1, 2).reshape(
-                    b, q_len, heads * dim_head
+                return _run_minimax_h3_vae_d64(
+                    q, k, v, b, q_len, heads, dim_head,
                 )
             except Exception as error:
                 if is_fatal_accelerator_error(error):
@@ -1142,14 +1360,15 @@ def apply():
             )
 
         if reasons:
-            _attention_fallback_count += 1
-            key = ",".join(reasons)
-            _attention_fallback_reasons[key] = (
-                _attention_fallback_reasons.get(key, 0) + 1
-            )
-            if _attention_fallback_count <= 5:
-                seq = q.shape[1] if not skip_reshape else q.shape[2]
-                log.info("[OmniXPU] attention fallback: %s (seq=%d)", key, seq)
+            if not torch.compiler.is_compiling():
+                _attention_fallback_count += 1
+                key = ",".join(reasons)
+                _attention_fallback_reasons[key] = (
+                    _attention_fallback_reasons.get(key, 0) + 1
+                )
+                if _attention_fallback_count <= 5:
+                    seq = q.shape[1] if not skip_reshape else q.shape[2]
+                    log.info("[OmniXPU] attention fallback: %s (seq=%d)", key, seq)
             return _pytorch_fallback(
                 q,
                 k,
@@ -1163,12 +1382,14 @@ def apply():
             )
 
         if selected_backend == "cute":
-            _cute_call_count += 1
-            selected_call_count = _cute_call_count
+            if not torch.compiler.is_compiling():
+                _cute_call_count += 1
+            selected_call_count = 0 if torch.compiler.is_compiling() else _cute_call_count
         else:
-            _esimd_call_count += 1
-            selected_call_count = _esimd_call_count
-        if selected_call_count <= 3:
+            if not torch.compiler.is_compiling():
+                _esimd_call_count += 1
+            selected_call_count = 0 if torch.compiler.is_compiling() else _esimd_call_count
+        if 0 < selected_call_count <= 3:
             seq = q.shape[1] if not skip_reshape else q.shape[2]
             log.info(
                 "[OmniXPU] attention %s #%d: heads=%d seq=%d dtype=%s",
@@ -1277,5 +1498,10 @@ def apply():
     # Also register via the official API
     if hasattr(attn_mod, "register_attention_function"):
         attn_mod.register_attention_function("omnixpu", attention_omni)
+
+    if _backend_name == "cute":
+        from . import vision_attention
+        vision_attention.install(_backend_sdp)
+        _vision_status = vision_attention.status
 
     return True, None

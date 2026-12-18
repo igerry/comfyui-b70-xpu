@@ -59,7 +59,10 @@ def apply():
 
     if args.disable_pinned_memory:
         return False, "--disable-pinned-memory"
-    if mm.MAX_PINNED_MEMORY > 0:
+    # Intel's xpu_ram_staging adapter (main, since 0.43) runs first and sets the same budget, but
+    # its cudaHostRegister stand-in only reports success: the buffers stay pageable. Take over then.
+    intel_staging = getattr(mm, "_omnixpu_xpu_ram_staging", False)
+    if mm.MAX_PINNED_MEMORY > 0 and not intel_staging:
         return False, "ComfyUI already enabled pinned memory"
     try:
         probe = torch.empty(1, pin_memory=True)

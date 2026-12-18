@@ -18,6 +18,18 @@ import torch
 
 log = logging.getLogger("ComfyUI-OmniXPU")
 _applied = False
+# Hit / fallback counters for OmniXPUStatus (2026-12-18). A fallback is recorded with the first failed
+# condition, so an expected one (an fp16 model on an INT8-only fusion) can be told from a lost one.
+_COUNTS = {}
+_REASONS = {}
+
+
+def _note(reason):
+    _REASONS[reason] = _REASONS.get(reason, 0) + 1
+
+
+def get_stats():
+    return {"applied": _applied, "counts": dict(_COUNTS), "reasons": dict(_REASONS)}
 
 
 def apply():
@@ -35,12 +47,14 @@ def apply():
             return False, f"minimax_music.dit has no {name}"
     max_windows = max(1, int(os.environ.get("OMNIXPU_MUSIC3_BATCH_MAX", "32")))
     _orig_forward = m3.MiniMaxMusic3DiT.forward
-    stats = {"batched": 0, "fallback": 0}
+    stats = _COUNTS
+    stats.update(batched=0, fallback=0)
 
     def forward(self, x, timestep, context, conditioning_scale, **kwargs):
         window = m3.latent_length(m3.MAX_CONDITION_FRAMES)
         if x.device.type != "xpu" or x.shape[-1] <= window or timestep.shape[0] != x.shape[0]:
             stats["fallback"] += 1
+            _note("not_xpu" if x.device.type != "xpu" else "single_window" if x.shape[-1] <= window else "timestep_batch")
             return _orig_forward(self, x, timestep, context, conditioning_scale, **kwargs)
 
         condition = self.aligned_condition(context)

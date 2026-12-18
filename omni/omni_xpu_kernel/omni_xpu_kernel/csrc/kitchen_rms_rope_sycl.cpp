@@ -1,9 +1,17 @@
 #include <torch/extension.h>
+#include <ATen/xpu/XPUContext.h>
 #include <sycl/sycl.hpp>
+#if __has_include(<ATen/native/xpu/sycl/IntegerDivider.h>)
+#include <ATen/native/xpu/sycl/IntegerDivider.h>
+#endif
 
+#include <algorithm>
 #include <cstdint>
+#include <type_traits>
 #include <cstdlib>
 
+#include "device_utils.h"
+#include "kernel_tuning_overrides.h"
 #include "utils.h"
 
 using fp16 = sycl::half;
@@ -15,13 +23,42 @@ namespace {
 
 constexpr int64_t RMS_ROPE_WG = 64;
 
+#if __has_include(<ATen/native/xpu/sycl/IntegerDivider.h>)
+template <typename Index>
+using RmsRowDivider = at::detail::IntDivider<Index>;
+#else
+// Older Torch wheels may omit this native XPU header. Keep exact indexing.
+template <typename Index>
+struct RmsRowDivider {
+    explicit RmsRowDivider(Index value) : divisor(value) {}
+    struct Coordinates { Index div; Index mod; };
+    Coordinates divmod(Index value) const {
+        return {value / divisor, value % divisor};
+    }
+    Index divisor;
+};
+#endif
+
+
 #if defined(OMNI_XPU_ARCH_BMG)
+static_assert(
+    OMNI_H3_RMS_ROPE_FAST_REDUCE == 0 ||
+        OMNI_H3_RMS_ROPE_FAST_REDUCE == 1,
+    "OMNI_H3_RMS_ROPE_FAST_REDUCE must be zero or one");
+static_assert(
+    OMNI_H3_RMS_ROPE_SLM_BF16 == 0 ||
+        OMNI_H3_RMS_ROPE_SLM_BF16 == 1,
+    "OMNI_H3_RMS_ROPE_SLM_BF16 must be zero or one");
 constexpr int64_t H3_HEADS = 56;
 constexpr int64_t H3_HEAD_DIM = 128;
 constexpr int64_t H3_ROT_DIM = 96;
 constexpr int64_t H3_ROTARY_PAIRS = H3_ROT_DIM / 2;
 constexpr int64_t H3_PACKED_SEQUENCE_STRIDE =
     3 * H3_HEADS * H3_HEAD_DIM;
+using H3PairCacheT = std::conditional_t<
+    OMNI_H3_RMS_ROPE_SLM_BF16,
+    bf16,
+    float>;
 #endif
 
 struct Tensor4Meta {
@@ -188,14 +225,18 @@ void launch_minimax_h3_rms_rope(
     auto cgf = [&](sycl::handler& handler) {
         sycl::local_accessor<float, 1> partial(
             sycl::range<1>(RMS_ROPE_WG), handler);
-        sycl::local_accessor<float, 1> pair_second(
+        sycl::local_accessor<H3PairCacheT, 1> pair_second(
             sycl::range<1>(H3_ROTARY_PAIRS), handler);
         handler.parallel_for(
             sycl::nd_range<1>(
                 sycl::range<1>(
                     static_cast<size_t>(total_rows * RMS_ROPE_WG)),
                 sycl::range<1>(RMS_ROPE_WG)),
-            [=](sycl::nd_item<1> item) {
+            [=](sycl::nd_item<1> item)
+#if OMNI_H3_RMS_ROPE_FAST_REDUCE
+                [[sycl::reqd_sub_group_size(16)]]
+#endif
+            {
                 const int64_t local = item.get_local_id(0);
                 const int64_t global_row = item.get_group(0);
                 const bool is_key = global_row >= rows_per_operand;
@@ -227,12 +268,39 @@ void launch_minimax_h3_rms_rope(
                 }
                 item.barrier(sycl::access::fence_space::local_space);
 
-                for (int64_t width = RMS_ROPE_WG / 2; width > 0; width /= 2) {
+#if OMNI_H3_RMS_ROPE_FAST_REDUCE
+                if (local < 32) {
+                    partial[local] += partial[local + 32];
+                }
+                item.barrier(sycl::access::fence_space::local_space);
+                if (local < 16) {
+                    float reduced = partial[local] + partial[local + 16];
+                    const auto subgroup = item.get_sub_group();
+                    const uint32_t lane = subgroup.get_local_linear_id();
+#pragma unroll
+                    for (uint32_t width = 8; width > 0; width /= 2) {
+                        const uint32_t remote =
+                            lane < width ? lane + width : lane;
+                        const float partner = sycl::select_from_group(
+                            subgroup, reduced, remote);
+                        if (lane < width) {
+                            reduced += partner;
+                        }
+                    }
+                    if (lane == 0) {
+                        partial[0] = reduced;
+                    }
+                }
+                item.barrier(sycl::access::fence_space::local_space);
+#else
+                for (int64_t width = RMS_ROPE_WG / 2; width > 0;
+                     width /= 2) {
                     if (local < width) {
                         partial[local] += partial[local + width];
                     }
                     item.barrier(sycl::access::fence_space::local_space);
                 }
+#endif
                 const float inverse_rms =
                     sycl::rsqrt(partial[0] / H3_HEAD_DIM + epsilon);
 
@@ -243,7 +311,7 @@ void launch_minimax_h3_rms_rope(
                         value0 * inverse_rms *
                         static_cast<float>(scale[col0]));
                     const bf16 normalized1 = static_cast<bf16>(
-                        pair_second[local] * inverse_rms *
+                        static_cast<float>(pair_second[local]) * inverse_rms *
                         static_cast<float>(scale[col1]));
                     const float rotated0 = static_cast<float>(normalized0);
                     const float rotated1 = static_cast<float>(normalized1);
@@ -269,6 +337,150 @@ void launch_minimax_h3_rms_rope(
     };
     utils::submit_kernel(
         cgf, q.device(), "kitchen_rms_rope_h3_cached_input_bmg");
+}
+
+void launch_minimax_h3_rms_rope_b580(
+    const torch::Tensor& q,
+    const torch::Tensor& k,
+    const torch::Tensor& freqs,
+    const torch::Tensor& q_scale,
+    const torch::Tensor& k_scale,
+    float epsilon) {
+    constexpr int64_t HeadsPerGroup = 7;
+    constexpr int64_t HeadBlocks = H3_HEADS / HeadsPerGroup;
+    static_assert(H3_HEADS % HeadsPerGroup == 0);
+    const auto* q_ptr = reinterpret_cast<const bf16*>(q.data_ptr());
+    const auto* k_ptr = reinterpret_cast<const bf16*>(k.data_ptr());
+    const auto* f_ptr = reinterpret_cast<const bf16*>(freqs.data_ptr());
+    const auto* qs_ptr = reinterpret_cast<const bf16*>(q_scale.data_ptr());
+    const auto* ks_ptr = reinterpret_cast<const bf16*>(k_scale.data_ptr());
+    auto* qo_ptr = reinterpret_cast<bf16*>(q.data_ptr());
+    auto* ko_ptr = reinterpret_cast<bf16*>(k.data_ptr());
+    const int64_t total_groups = q.size(1) * HeadBlocks;
+
+    auto cgf = [&](sycl::handler& handler) {
+        sycl::local_accessor<float, 1> partial(
+            sycl::range<1>(RMS_ROPE_WG), handler);
+        sycl::local_accessor<float, 1> pair_second(
+            sycl::range<1>(H3_ROTARY_PAIRS), handler);
+        handler.parallel_for(
+            sycl::nd_range<1>(
+                sycl::range<1>(
+                    static_cast<size_t>(total_groups * RMS_ROPE_WG)),
+                sycl::range<1>(RMS_ROPE_WG)),
+            [=](sycl::nd_item<1> item) {
+                const int64_t local = item.get_local_id(0);
+                const int64_t group = item.get_group(0);
+                const int64_t token = group / HeadBlocks;
+                const int64_t head_begin =
+                    (group - token * HeadBlocks) * HeadsPerGroup;
+
+                // Frequencies are identical across all 56 heads and both Q/K
+                // operands for one token. Keep one copy per work-item while
+                // processing a seven-head block and both operands.
+                float f00 = 0.0f;
+                float f01 = 0.0f;
+                float f10 = 0.0f;
+                float f11 = 0.0f;
+                if (local < H3_ROTARY_PAIRS) {
+                    const int64_t freq_base =
+                        token * H3_ROTARY_PAIRS * 4 + local * 4;
+                    f00 = static_cast<float>(f_ptr[freq_base]);
+                    f01 = static_cast<float>(f_ptr[freq_base + 1]);
+                    f10 = static_cast<float>(f_ptr[freq_base + 2]);
+                    f11 = static_cast<float>(f_ptr[freq_base + 3]);
+                }
+
+                for (int operand = 0; operand < 2; ++operand) {
+                    const bool is_key = operand == 1;
+                    const bf16* source = is_key ? k_ptr : q_ptr;
+                    bf16* destination = is_key ? ko_ptr : qo_ptr;
+                    const bf16* scale = is_key ? ks_ptr : qs_ptr;
+                    const float scale_low = local < H3_ROTARY_PAIRS
+                        ? static_cast<float>(scale[local])
+                        : 0.0f;
+                    const float scale_second = local < H3_ROTARY_PAIRS
+                        ? static_cast<float>(
+                              scale[H3_ROTARY_PAIRS + local])
+                        : 0.0f;
+                    const float scale_tail =
+                        local >= H3_ROT_DIM - RMS_ROPE_WG
+                        ? static_cast<float>(scale[RMS_ROPE_WG + local])
+                        : 0.0f;
+
+#pragma unroll
+                    for (int head_offset = 0;
+                         head_offset < HeadsPerGroup;
+                         ++head_offset) {
+                        const int64_t head = head_begin + head_offset;
+                        const int64_t base =
+                            token * H3_PACKED_SEQUENCE_STRIDE +
+                            head * H3_HEAD_DIM;
+                        const float value0 =
+                            static_cast<float>(source[base + local]);
+                        const float value1 = static_cast<float>(
+                            source[base + local + RMS_ROPE_WG]);
+                        float square_sum = value0 * value0;
+                        square_sum += value1 * value1;
+                        partial[local] = square_sum;
+                        if (local >= H3_ROTARY_PAIRS) {
+                            pair_second[local - H3_ROTARY_PAIRS] = value0;
+                        } else if (local < 32) {
+                            pair_second[16 + local] = value1;
+                        }
+                        item.barrier(sycl::access::fence_space::local_space);
+
+#pragma unroll
+                        for (int64_t width = RMS_ROPE_WG / 2;
+                             width > 0;
+                             width /= 2) {
+                            if (local < width) {
+                                partial[local] += partial[local + width];
+                            }
+                            item.barrier(
+                                sycl::access::fence_space::local_space);
+                        }
+                        const float inverse_rms =
+                            sycl::rsqrt(
+                                partial[0] / H3_HEAD_DIM + epsilon);
+
+                        if (local < H3_ROTARY_PAIRS) {
+                            const int64_t col0 = local;
+                            const int64_t col1 = H3_ROTARY_PAIRS + local;
+                            const bf16 normalized0 = static_cast<bf16>(
+                                value0 * inverse_rms * scale_low);
+                            const bf16 normalized1 = static_cast<bf16>(
+                                pair_second[local] * inverse_rms *
+                                scale_second);
+                            const float rotated0 =
+                                static_cast<float>(normalized0);
+                            const float rotated1 =
+                                static_cast<float>(normalized1);
+                            destination[base + col0] = static_cast<bf16>(
+                                f00 * rotated0 + f01 * rotated1);
+                            destination[base + col1] = static_cast<bf16>(
+                                f10 * rotated0 + f11 * rotated1);
+                        }
+                        if (local >= H3_ROT_DIM - RMS_ROPE_WG) {
+                            const int64_t col = RMS_ROPE_WG + local;
+                            destination[base + col] = static_cast<bf16>(
+                                value1 * inverse_rms * scale_tail);
+                        }
+                        item.barrier(
+                            sycl::access::fence_space::local_space);
+                    }
+                }
+            });
+    };
+    utils::submit_kernel(
+        cgf, q.device(), "kitchen_rms_rope_h3_b580_qk_head7");
+}
+
+bool use_b580_h3_rms_rope(const torch::Tensor& q) {
+    auto& queue = utils::get_queue(q.device());
+    const auto selection = device::get_bmg_selection(queue);
+    return selection.physical_sku == device::BmgSku::b580 &&
+        !selection.forced;
 }
 
 // Sub-group-per-row variant (2026-09-06). Lane l of a 16-lane sub-group owns
@@ -371,6 +583,207 @@ inline bool use_h3_rms_rope_subgroup() {
     return enabled;
 }
 #endif
+
+bool use_qwen_d128_rms_rope(
+    const torch::Tensor& q,
+    const torch::Tensor& k,
+    const torch::Tensor& freqs,
+    int64_t rot_dim,
+    bool split_half,
+    bool inplace) {
+    if (inplace || rot_dim != 128 ||
+        q.scalar_type() != torch::kBFloat16 ||
+        freqs.scalar_type() != torch::kFloat32 ||
+        q.sizes() != k.sizes() || q.size(3) != 128 ||
+        q.stride(3) != 1 || k.stride(3) != 1 ||
+        q.stride(2) != 128 || k.stride(2) != 128 ||
+        q.stride(1) < q.size(2) * 128 ||
+        k.stride(1) < k.size(2) * 128 ||
+        q.stride(0) <= 0 || k.stride(0) <= 0) {
+        return false;
+    }
+    // Explicit profile overrides remain a way to exercise the generic route.
+    if (device::get_bmg_selection(utils::get_queue(q.device())).forced) {
+        return false;
+    }
+    // Reuse Torch's per-device property cache. This kernel needs four
+    // 32-wide subgroups, not a particular PCI Device ID or build target.
+    const auto* properties = at::xpu::getDeviceProperties(q.device().index());
+    const auto& sizes = properties->sub_group_sizes;
+    if (properties->max_work_group_size < 128 ||
+        properties->max_num_sub_groups < 4 ||
+        std::find(sizes.begin(), sizes.end(), 32) == sizes.end()) {
+        return false;
+    }
+    return true;
+}
+
+template <typename Index, bool SinglePowerOfTwoBatch, bool SplitHalf>
+void launch_qwen_d128_rms_rope_indexed(
+    const torch::Tensor& q,
+    const torch::Tensor& k,
+    const torch::Tensor& freqs,
+    const torch::Tensor& q_scale,
+    const torch::Tensor& k_scale,
+    torch::Tensor& q_out,
+    torch::Tensor& k_out,
+    float epsilon) {
+    const int64_t sequence = q.size(1);
+    const int64_t heads = q.size(2);
+    constexpr int64_t dim = 128;
+    constexpr int subgroup_size = 32;
+    constexpr int rows_per_workgroup = 4;
+    constexpr int workgroup_size = subgroup_size * rows_per_workgroup;
+    const int64_t rows = q.size(0) * sequence * heads;
+    if (rows == 0) return;
+    const auto fm = freq_meta(freqs);
+    const auto qm = tensor_meta(q, q_out);
+    const auto km = tensor_meta(k, k_out);
+    const bool contiguous_sources = q.is_contiguous() && k.is_contiguous();
+    int head_shift = 0;
+    for (int64_t value = heads; value > 1; value >>= 1) ++head_shift;
+    // Reuse Torch's exact host-precomputed divider for bounded row indices.
+    // uint64_t retains ordinary division for tensors outside its uint32 range.
+    const RmsRowDivider<Index> head_divider(static_cast<Index>(heads));
+    const RmsRowDivider<Index> sequence_divider(static_cast<Index>(sequence));
+    const auto* qp = reinterpret_cast<const bf16*>(q.data_ptr());
+    const auto* kp = reinterpret_cast<const bf16*>(k.data_ptr());
+    auto* qop = reinterpret_cast<bf16*>(q_out.data_ptr());
+    auto* kop = reinterpret_cast<bf16*>(k_out.data_ptr());
+    const auto* qsp = q_scale.data_ptr<float>();
+    const auto* ksp = k_scale.data_ptr<float>();
+    const auto* fp = freqs.data_ptr<float>();
+    const size_t global_size = static_cast<size_t>(
+        (2 * rows + rows_per_workgroup - 1) / rows_per_workgroup * workgroup_size);
+    utils::submit_kernel([&](sycl::handler& handler) {
+        handler.parallel_for(
+            sycl::nd_range<1>(sycl::range<1>(global_size),
+                              sycl::range<1>(workgroup_size)),
+            [=](sycl::nd_item<1> item) [[sycl::reqd_sub_group_size(subgroup_size)]] {
+                const int64_t global_row = item.get_global_id(0) / subgroup_size;
+                if (global_row >= 2 * rows) return;
+                const auto sg = item.get_sub_group();
+                const int lane = sg.get_local_linear_id();
+                const bool key = global_row >= rows;
+                const int64_t row = key ? global_row - rows : global_row;
+                int64_t batch, token, head;
+                if constexpr (SinglePowerOfTwoBatch) {
+                    const Index index = static_cast<Index>(row);
+                    batch = 0;
+                    head = index & static_cast<Index>(heads - 1);
+                    token = index >> head_shift;
+                } else {
+                    const auto head_index = head_divider.divmod(static_cast<Index>(row));
+                    const auto token_index = sequence_divider.divmod(head_index.div);
+                    batch = static_cast<int64_t>(token_index.div);
+                    token = static_cast<int64_t>(token_index.mod);
+                    head = static_cast<int64_t>(head_index.mod);
+                }
+                const auto meta = key ? km : qm;
+                const int64_t source_base = contiguous_sources ? row * dim :
+                    batch * meta.stride0 + token * meta.stride1 + head * meta.stride2;
+                const auto* x = (key ? kp : qp) + source_base;
+                auto* y = (key ? kop : qop) + row * dim;
+                const auto* scale = key ? ksp : qsp;
+                const int first_col = SplitHalf ? lane : 2 * lane;
+                const int second_col = SplitHalf ? lane + 32 : 2 * lane + 1;
+                const float a = static_cast<float>(x[first_col]);
+                const float b = static_cast<float>(x[second_col]);
+                const float c = static_cast<float>(x[first_col + 64]);
+                const float d = static_cast<float>(x[second_col + 64]);
+                float total;
+                if constexpr (SplitHalf) {
+                    // Generic WG64 first merges partial[lane] with lane+32,
+                    // then its 32 remaining lanes reduce distances 16..1.
+                    float low = 0.0f;
+                    low += a * a;
+                    low += c * c;
+                    float high = 0.0f;
+                    high += b * b;
+                    high += d * d;
+                    low += high;
+                    for (int mask = 16; mask; mask /= 2)
+                        low += sycl::permute_group_by_xor(sg, low, mask);
+                    total = sycl::group_broadcast(sg, low, 0);
+                } else {
+                    // Preserve the existing interleaved even/odd tree.
+                    float even = 0.0f;
+                    even += a * a;
+                    even += c * c;
+                    float odd = 0.0f;
+                    odd += b * b;
+                    odd += d * d;
+                    for (int mask = 16; mask; mask /= 2) {
+                        even += sycl::permute_group_by_xor(sg, even, mask);
+                        odd += sycl::permute_group_by_xor(sg, odd, mask);
+                    }
+                    total = sycl::group_broadcast(sg, even, 0) +
+                        sycl::group_broadcast(sg, odd, 0);
+                }
+                const float inverse_rms = sycl::rsqrt(total / dim + epsilon);
+                const int64_t frequency_base =
+                    (fm.n0 == 1 ? 0 : batch) * fm.stride0 +
+                    (fm.n1 == 1 ? 0 : token) * fm.stride1 +
+                    (fm.n2 == 1 ? 0 : head) * fm.stride2;
+                const float values[4] = {a, b, c, d};
+                for (int part = 0; part < 2; ++part) {
+                    const int pair = lane + 32 * part;
+                    const int col0 = SplitHalf ? pair : 2 * pair;
+                    const int col1 = SplitHalf ? pair + 64 : col0 + 1;
+                    // The BF16 normalized intermediate is model-observable.
+                    const bf16 normalized0 = static_cast<bf16>(
+                        values[SplitHalf ? part : 2 * part] * inverse_rms * scale[col0]);
+                    const bf16 normalized1 = static_cast<bf16>(
+                        values[SplitHalf ? part + 2 : 2 * part + 1] * inverse_rms * scale[col1]);
+                    const float v0 = static_cast<float>(normalized0);
+                    const float v1 = static_cast<float>(normalized1);
+                    const int64_t fi = frequency_base +
+                        (fm.pairs == 1 ? 0 : pair) * fm.stride3;
+                    const float f00 = fp[fi];
+                    const float f01 = fp[fi + fm.stride5];
+                    const float f10 = fp[fi + fm.stride4];
+                    const float f11 = fp[fi + fm.stride4 + fm.stride5];
+                    y[col0] = static_cast<bf16>(f00 * v0 + f01 * v1);
+                    y[col1] = static_cast<bf16>(f10 * v0 + f11 * v1);
+                }
+            });
+    }, q.device(), "kitchen_rms_rope_qwen_d128");
+}
+
+template <bool SplitHalf>
+void launch_qwen_d128_rms_rope(
+    const torch::Tensor& q,
+    const torch::Tensor& k,
+    const torch::Tensor& freqs,
+    const torch::Tensor& q_scale,
+    const torch::Tensor& k_scale,
+    torch::Tensor& q_out,
+    torch::Tensor& k_out,
+    float epsilon) {
+    const int64_t rows = q.size(0) * q.size(1) * q.size(2);
+    if (rows == 0) return;
+    // Torch's fast uint32 divider requires each dividend <= INT32_MAX.
+    // Select by that arithmetic range, without restricting B, L or H.
+    const int64_t heads = q.size(2);
+    // A single batch with any power-of-two head count needs only shifts/masks.
+    // This is an arithmetic specialization, not a whitelist of model shapes.
+    const bool shift_indexing = q.size(0) == 1 && (heads & (heads - 1)) == 0;
+    if (rows <= INT32_MAX) {
+        if (shift_indexing) {
+            launch_qwen_d128_rms_rope_indexed<uint32_t, true, SplitHalf>(
+                q, k, freqs, q_scale, k_scale, q_out, k_out, epsilon);
+        } else {
+            launch_qwen_d128_rms_rope_indexed<uint32_t, false, SplitHalf>(
+                q, k, freqs, q_scale, k_scale, q_out, k_out, epsilon);
+        }
+    } else if (shift_indexing) {
+        launch_qwen_d128_rms_rope_indexed<uint64_t, true, SplitHalf>(
+            q, k, freqs, q_scale, k_scale, q_out, k_out, epsilon);
+    } else {
+        launch_qwen_d128_rms_rope_indexed<uint64_t, false, SplitHalf>(
+            q, k, freqs, q_scale, k_scale, q_out, k_out, epsilon);
+    }
+}
 
 template <typename InputT, typename FreqT, bool SplitHalf, bool Pair>
 void launch_rms_rope(
@@ -622,7 +1035,11 @@ std::tuple<torch::Tensor, torch::Tensor> rms_kitchen_rope(
     if (is_minimax_h3_rms_rope_contract(
             q, k, freqs_cis, q_scale, k_scale, rot_dim,
             split_half, inplace)) {
-        if (use_h3_rms_rope_subgroup()) {
+        if (use_b580_h3_rms_rope(q)) {
+            launch_minimax_h3_rms_rope_b580(
+                q, k, freqs_cis, q_scale, k_scale,
+                static_cast<float>(epsilon));
+        } else if (use_h3_rms_rope_subgroup()) {
             launch_minimax_h3_rms_rope_sg(
                 q, k, freqs_cis, q_scale, k_scale,
                 static_cast<float>(epsilon));
@@ -636,6 +1053,18 @@ std::tuple<torch::Tensor, torch::Tensor> rms_kitchen_rope(
 #endif
     q_scale = q_scale.to(torch::kFloat32).contiguous();
     k_scale = k_scale.to(torch::kFloat32).contiguous();
+    if (use_qwen_d128_rms_rope(q, k, freqs_cis, rot_dim, split_half, inplace)) {
+        if (split_half) {
+            launch_qwen_d128_rms_rope<true>(
+                q, k, freqs_cis, q_scale, k_scale, q_out, k_out,
+                static_cast<float>(epsilon));
+        } else {
+            launch_qwen_d128_rms_rope<false>(
+                q, k, freqs_cis, q_scale, k_scale, q_out, k_out,
+                static_cast<float>(epsilon));
+        }
+        return {q_out, k_out};
+    }
     if (split_half) {
         dispatch_input<true, true>(
             q, k, freqs_cis, q_scale, k_scale, q_out, k_out,

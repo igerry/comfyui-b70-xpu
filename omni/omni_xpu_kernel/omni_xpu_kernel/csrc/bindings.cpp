@@ -9,14 +9,71 @@
 // Rotary: Fused rotary position embedding
 // ============================================================================
 
+#include <array>
 #include <torch/extension.h>
 #include <pybind11/stl.h>
 
 #include "bmg_kernel_policy.h"
 #include "device_utils.h"
+#include "kernel_tuning_overrides.h"
 #include "utils.h"
+#include "kitchen_decode.h"
+#include "kitchen_convrot_w4a4.h"
 
 namespace omni_xpu {
+namespace kitchen {
+#if defined(OMNI_XPU_ARCH_BMG)
+    torch::Tensor na3d(const torch::Tensor& q, const torch::Tensor& k, const torch::Tensor& v,
+                       int64_t time_window, int64_t spatial_window, double scale);
+    torch::Tensor na3d_windowed(const torch::Tensor& q, const torch::Tensor& k, const torch::Tensor& v,
+                                std::array<int64_t, 3> kernel_size, std::array<bool, 3> is_causal,
+                                double scale);
+#endif
+    torch::Tensor gemv_awq_w4a16(
+        torch::Tensor input, torch::Tensor packed, torch::Tensor scales,
+        torch::Tensor zeros, std::optional<torch::Tensor> bias,
+        int64_t group_size);
+    torch::Tensor deltanet_conv_step(
+        torch::Tensor proj, torch::Tensor conv_state, torch::Tensor conv_w,
+        std::optional<torch::Tensor> conv_b,
+        std::optional<torch::Tensor> snapshots);
+    torch::Tensor gated_delta_decode_fused(
+        torch::Tensor mixed_qkv, torch::Tensor x, torch::Tensor w_a,
+        torch::Tensor w_b, torch::Tensor dt_bias, torch::Tensor g_decay,
+        torch::Tensor state, int64_t key_dim, int64_t key_heads, double scale,
+        torch::Tensor z, torch::Tensor norm_weight, double eps,
+        std::optional<torch::Tensor> snapshots);
+    torch::Tensor group_norm_silu_pad3d(
+        torch::Tensor input, std::optional<torch::Tensor> weight,
+        std::optional<torch::Tensor> bias, int64_t groups, double eps,
+        std::vector<int64_t> pad, bool silu, bool zero_pad,
+        std::optional<torch::Tensor> out, std::optional<torch::Tensor> stats);
+    torch::Tensor group_norm_stats3d(torch::Tensor input, int64_t groups, double eps);
+    torch::Tensor fp16_linear(
+        torch::Tensor input, torch::Tensor weight,
+        std::optional<torch::Tensor> bias,
+        std::optional<torch::Tensor> residual,
+        std::optional<torch::Tensor> residual_scale);
+    torch::Tensor fp16_conv3d(
+        torch::Tensor input, torch::Tensor weight,
+        std::optional<torch::Tensor> bias,
+        std::optional<torch::Tensor> residual,
+        std::vector<int64_t> stride,
+        std::optional<torch::Tensor> out);
+    torch::Tensor rms_norm_for_int8(
+        torch::Tensor input, torch::Tensor weight, double eps);
+    std::tuple<torch::Tensor, torch::Tensor> rms_norm_quantize_int8(
+        torch::Tensor input, torch::Tensor weight, double eps);
+    torch::Tensor scaled_residual(
+        torch::Tensor input, torch::Tensor residual,
+        torch::Tensor residual_scale);
+}
+namespace layout {
+#if defined(OMNI_XPU_ARCH_BMG)
+    torch::Tensor cat_pad_bmg(
+        torch::Tensor prefix, torch::Tensor input, int64_t spatial_pad);
+#endif
+}
 namespace gguf {
     torch::Tensor dequantize_q4_0(const torch::Tensor& input, torch::ScalarType dtype);
     torch::Tensor dequantize_q4_1(const torch::Tensor& input, torch::ScalarType dtype);
@@ -33,7 +90,16 @@ namespace norm {
     torch::Tensor rms_norm_mod(torch::Tensor weight, torch::Tensor input, torch::Tensor scale,
         torch::Tensor shift, torch::Tensor seg_end, torch::Tensor seg_mod, double eps);
 #if defined(OMNI_XPU_ARCH_BMG)
+    bool rms_norm_segmented_modulation_supported(torch::Tensor input);
+    torch::Tensor rms_norm_segmented_modulation(
+        torch::Tensor weight, torch::Tensor input, torch::Tensor scale,
+        torch::Tensor shift, const std::vector<int64_t>& starts,
+        const std::vector<int64_t>& stops,
+        const std::vector<int64_t>& modulation_rows, double eps);
     torch::Tensor group_norm_bmg(
+        torch::Tensor input, int64_t groups, torch::Tensor weight,
+        torch::Tensor bias, double eps);
+    torch::Tensor group_norm_seedvr_bmg(
         torch::Tensor input, int64_t groups, torch::Tensor weight,
         torch::Tensor bias, double eps);
 #endif
@@ -99,7 +165,17 @@ namespace fp8 {
     torch::Tensor stochastic_rounding(const torch::Tensor& input, const torch::Tensor& rng, torch::ScalarType out_dtype);
 }
 namespace int8_ops {
+    std::tuple<torch::Tensor, torch::Tensor> gated_quantize_int8(
+        torch::Tensor input, const std::string& input_act, int64_t group_size);
     torch::Tensor mm_int8(torch::Tensor a, torch::Tensor b);
+    torch::Tensor w4a8_linear_prequantized(
+        torch::Tensor input, torch::Tensor x_scale, torch::Tensor packed,
+        torch::Tensor relative_scale, torch::Tensor channel_scale,
+        std::optional<torch::Tensor> codebook, std::optional<torch::Tensor> bias,
+        int64_t group_size, int64_t out_dtype_code);
+    std::tuple<torch::Tensor, torch::Tensor> rms_norm_convrot_quantize_int8(
+        torch::Tensor input, torch::Tensor norm_weight, double eps,
+        int64_t group_size);
     torch::Tensor int8_linear(torch::Tensor x, torch::Tensor weight, torch::Tensor weight_scale,
                               std::optional<torch::Tensor> bias, int64_t out_dtype_code,
                               bool convrot, int64_t convrot_groupsize);
@@ -116,6 +192,11 @@ namespace int8_ops {
         torch::Tensor weight_scale, std::optional<torch::Tensor> bias,
         int64_t out_dtype_code, torch::Tensor output);
 #if defined(OMNI_XPU_ARCH_BMG)
+    torch::Tensor int8_linear_prequantized_residual(
+        torch::Tensor x_int8, torch::Tensor x_scale, torch::Tensor weight,
+        torch::Tensor weight_scale, std::optional<torch::Tensor> bias,
+        int64_t out_dtype_code, torch::Tensor residual,
+        torch::Tensor residual_scale);
     std::tuple<torch::Tensor, torch::Tensor> int8_linear_pair_prequantized(
         torch::Tensor x_int8, torch::Tensor x_scale,
         torch::Tensor weight1, torch::Tensor weight_scale1,
@@ -146,6 +227,9 @@ namespace int8_ops {
     std::tuple<torch::Tensor, torch::Tensor> fused_gelu_tanh_quantize_rowwise(
         torch::Tensor input);
     torch::Tensor rotate_convrot(torch::Tensor input, int64_t group_size);
+    void prepare_convrot_hadamard(torch::Tensor exemplar, int64_t group_size,
+                                  bool fp32);
+    int64_t clear_convrot_hadamard_cache(int64_t device_index);
     std::tuple<torch::Tensor, torch::Tensor> quantize_int8_convrot_weight(
         torch::Tensor weight, int64_t group_size, int64_t stochastic_rounding);
     torch::Tensor dequantize_int8_convrot_weight(
@@ -167,6 +251,9 @@ namespace int8_ops {
     torch::Tensor dequantize_int8_simple_dtype(torch::Tensor q, torch::Tensor scale, int64_t output_dtype_code);
     void int8_cache_clear();
     std::tuple<int64_t, int64_t, int64_t> int8_cache_stats();
+#if defined(__linux__)
+    int64_t release_onednn_int8_cache();
+#endif
 }
 }
 
@@ -212,7 +299,89 @@ py::dict bmg_kernel_policy_dict() {
         Policy::kitchen_rope_work_group_size);
     policy["d120_l4205_v_tile"] =
         Policy::d120_l4205_v_tile;
+    policy["h3_vae_d64_s1797_kv_tile"] =
+        Policy::h3_vae_d64_s1797_kv_tile;
     return policy;
+}
+
+py::dict b580_candidate_kernel_policy_dict(
+        omni_xpu::device::B580PolicyCandidate candidate) {
+    using Candidate = omni_xpu::device::B580PolicyCandidate;
+    switch (candidate) {
+        case Candidate::adaln:
+            return bmg_kernel_policy_dict<
+                omni_xpu::device::B580AdalnCandidatePolicy>();
+        case Candidate::int8_dequant_fp32:
+            return bmg_kernel_policy_dict<
+                omni_xpu::device::B580Int8DequantFp32CandidatePolicy>();
+        case Candidate::int8_dequant_bf16:
+            return bmg_kernel_policy_dict<
+                omni_xpu::device::B580Int8DequantBf16CandidatePolicy>();
+        case Candidate::int8_scaleback:
+            return bmg_kernel_policy_dict<
+                omni_xpu::device::B580Int8ScalebackCandidatePolicy>();
+        case Candidate::convrot_g16:
+            return bmg_kernel_policy_dict<
+                omni_xpu::device::B580ConvrotG16CandidatePolicy>();
+        case Candidate::fp8_stochastic:
+            return bmg_kernel_policy_dict<
+                omni_xpu::device::B580Fp8StochasticCandidatePolicy>();
+        case Candidate::svdq_dequant:
+            return bmg_kernel_policy_dict<
+                omni_xpu::device::B580SvdqDequantCandidatePolicy>();
+        case Candidate::svdq_quant:
+            return bmg_kernel_policy_dict<
+                omni_xpu::device::B580SvdqQuantCandidatePolicy>();
+        case Candidate::svdq_smooth:
+            return bmg_kernel_policy_dict<
+                omni_xpu::device::B580SvdqSmoothCandidatePolicy>();
+        case Candidate::svdq_convert_add:
+            return bmg_kernel_policy_dict<
+                omni_xpu::device::B580SvdqConvertAddCandidatePolicy>();
+        case Candidate::kitchen_rope:
+            return bmg_kernel_policy_dict<
+                omni_xpu::device::B580KitchenRopeCandidatePolicy>();
+        case Candidate::d120_l4205_v_tile:
+            return bmg_kernel_policy_dict<
+                omni_xpu::device::B580D120L4205CandidatePolicy>();
+        case Candidate::h3_vae_d64_s1797_kv_tile:
+            return bmg_kernel_policy_dict<
+                omni_xpu::device::B580H3VaeD64S1797CandidatePolicy>();
+        default:
+            return bmg_kernel_policy_dict<
+                omni_xpu::device::B580KernelPolicy>();
+    }
+}
+
+py::dict kernel_tuning_overrides_dict() {
+    py::dict overrides;
+#define OMNI_EXPORT_TUNING_OVERRIDE(NAME) overrides[#NAME] = NAME
+    OMNI_EXPORT_TUNING_OVERRIDE(OMNI_FP8_DEQUANT_ELEMENTS_PER_WI);
+    OMNI_EXPORT_TUNING_OVERRIDE(OMNI_FP8_QUANT_VEC);
+    OMNI_EXPORT_TUNING_OVERRIDE(
+        OMNI_FP8_STOCHASTIC_ELEMENTS_PER_WORK_ITEM);
+    OMNI_EXPORT_TUNING_OVERRIDE(OMNI_CONVROT_DEQUANT_WG_SIZE);
+    OMNI_EXPORT_TUNING_OVERRIDE(OMNI_CONVROT_QUANT_WG_SIZE);
+    OMNI_EXPORT_TUNING_OVERRIDE(OMNI_INT8_DEQUANT_ELEMENTS_PER_WI);
+    OMNI_EXPORT_TUNING_OVERRIDE(OMNI_SILU_MUL_ELEMENTS_PER_WI);
+    OMNI_EXPORT_TUNING_OVERRIDE(OMNI_INT8_TENSORWISE_VEC);
+    OMNI_EXPORT_TUNING_OVERRIDE(OMNI_KITCHEN_ROPE_PAIR_SAME_SHAPE);
+    OMNI_EXPORT_TUNING_OVERRIDE(OMNI_KITCHEN_ROPE_PAIR_WG_SIZE);
+    OMNI_EXPORT_TUNING_OVERRIDE(OMNI_SVDQ_DEQUANT_GROUPS_PER_WI);
+    OMNI_EXPORT_TUNING_OVERRIDE(OMNI_SVDQ_QUANT_GROUPS_PER_WI);
+    OMNI_EXPORT_TUNING_OVERRIDE(OMNI_SVDQ_UNPACK_COLS_PER_WI);
+    OMNI_EXPORT_TUNING_OVERRIDE(OMNI_SVDQ_UNPACK_BYTES_PER_ITERATION);
+    OMNI_EXPORT_TUNING_OVERRIDE(OMNI_SVDQ_UNPACK_WG_SIZE);
+    OMNI_EXPORT_TUNING_OVERRIDE(OMNI_RMS_NORM_H120_MODE);
+    OMNI_EXPORT_TUNING_OVERRIDE(OMNI_RMS_NORM_H128_BLOCK_SIZE);
+    OMNI_EXPORT_TUNING_OVERRIDE(OMNI_GROUP_NORM_BMG_TILE);
+    OMNI_EXPORT_TUNING_OVERRIDE(OMNI_GROUP_NORM_BMG_REDUCE_VECTOR);
+    OMNI_EXPORT_TUNING_OVERRIDE(OMNI_H3_RMS_ROPE_FAST_REDUCE);
+    OMNI_EXPORT_TUNING_OVERRIDE(OMNI_H3_RMS_ROPE_SLM_BF16);
+    OMNI_EXPORT_TUNING_OVERRIDE(OMNI_ROWQ_VECTOR_WIDTH_OVERRIDE);
+    OMNI_EXPORT_TUNING_OVERRIDE(OMNI_ROWQ_SUBGROUPS_PER_ROW_OVERRIDE);
+#undef OMNI_EXPORT_TUNING_OVERRIDE
+    return overrides;
 }
 
 }  // namespace
@@ -231,8 +400,9 @@ PYBIND11_MODULE(_C, m) {
     m.attr("__core_aot_target__") = "";
 #endif
 
-    // Exact runtime device identity.  B60/B70 share one BMG AOT image; host
-    // dispatch selects the kernel profile from the input device's queue.
+    // Exact runtime device identity. One BMG AOT image contains all profiles;
+    // host dispatch selects from the input device's queue without guessing from
+    // memory size, EU count, or the marketing name.
     auto device = m.def_submodule(
         "device", "Exact Intel BMG identity and kernel-profile selection");
     device.def(
@@ -248,7 +418,36 @@ PYBIND11_MODULE(_C, m) {
             auto& queue = omni_xpu::utils::get_queue(
                 torch::Device(torch::kXPU, index));
             return std::string(omni_xpu::device::bmg_sku_name(
-                omni_xpu::device::get_bmg_sku(queue)));
+                omni_xpu::device::get_bmg_selection(queue).effective_sku));
+        },
+        py::arg("index") = 0);
+    device.def(
+        "physical_bmg_sku",
+        [](int64_t index) {
+            auto& queue = omni_xpu::utils::get_queue(
+                torch::Device(torch::kXPU, index));
+            return std::string(omni_xpu::device::bmg_sku_name(
+                omni_xpu::device::get_bmg_selection(queue).physical_sku));
+        },
+        py::arg("index") = 0);
+    device.def(
+        "kernel_profile",
+        [](int64_t index) {
+            auto& queue = omni_xpu::utils::get_queue(
+                torch::Device(torch::kXPU, index));
+            return std::string(omni_xpu::device::bmg_kernel_profile_name(
+                omni_xpu::device::get_bmg_selection(queue).kernel_profile));
+        },
+        py::arg("index") = 0);
+    device.def(
+        "b580_policy_candidate",
+        [](int64_t index) {
+            auto& queue = omni_xpu::utils::get_queue(
+                torch::Device(torch::kXPU, index));
+            return std::string(
+                omni_xpu::device::b580_policy_candidate_name(
+                    omni_xpu::device::get_bmg_selection(queue)
+                        .b580_policy_candidate));
         },
         py::arg("index") = 0);
     device.def(
@@ -259,32 +458,91 @@ PYBIND11_MODULE(_C, m) {
             const auto sycl_device = queue.get_device();
             const uint32_t device_id =
                 omni_xpu::device::get_device_id(sycl_device);
-            const auto sku =
-                omni_xpu::device::classify_bmg_device_id(device_id);
+            const auto selection =
+                omni_xpu::device::get_bmg_selection(sycl_device);
             py::dict result;
             result["index"] = index;
             result["name"] =
                 sycl_device.get_info<sycl::info::device::name>();
             result["device_id"] = device_id;
+            result["physical_bmg_sku"] = std::string(
+                omni_xpu::device::bmg_sku_name(selection.physical_sku));
             result["bmg_sku"] = std::string(
-                omni_xpu::device::bmg_sku_name(sku));
-            if (sku == omni_xpu::device::BmgSku::b60) {
-                result["kernel_profile"] = "b60";
+                omni_xpu::device::bmg_sku_name(selection.effective_sku));
+            result["sku_forced"] = selection.forced;
+            result["kernel_profile"] = std::string(
+                omni_xpu::device::bmg_kernel_profile_name(
+                    selection.kernel_profile));
+            result["b580_policy_candidate"] = std::string(
+                omni_xpu::device::b580_policy_candidate_name(
+                    selection.b580_policy_candidate));
+            result["sku_profile_id"] = std::string(
+                omni_xpu::device::bmg_sku_profile_id(
+                    selection.physical_sku));
+            result["physical_build_target"] = std::string(
+                omni_xpu::device::bmg_sku_build_target(
+                    selection.physical_sku));
+            result["policy_id"] = std::string(
+                omni_xpu::device::kernel_policy_id(
+                    selection.kernel_profile));
+            result["policy_status"] = std::string(
+                omni_xpu::device::kernel_policy_status(
+                    selection.kernel_profile));
+            result["policy_manifest_sha256"] = std::string(
+                omni_xpu::device::policy_manifest_sha256);
+            result["build_tuning_policy_id"] = std::string(
+                omni_xpu::tuning::build_tuning_policy_id);
+            result["tuning_candidate_build"] =
+                omni_xpu::tuning::is_candidate_build();
+            result["performance_claim_allowed"] =
+                !selection.forced &&
+                selection.b580_policy_candidate ==
+                    omni_xpu::device::B580PolicyCandidate::none &&
+                omni_xpu::device::kernel_policy_performance_claim_allowed(
+                    selection.kernel_profile) &&
+                !omni_xpu::tuning::is_candidate_build();
+            result["tuning_overrides"] = kernel_tuning_overrides_dict();
+            if (selection.b580_policy_candidate !=
+                    omni_xpu::device::B580PolicyCandidate::none) {
+                result["kernel_policy"] =
+                    b580_candidate_kernel_policy_dict(
+                        selection.b580_policy_candidate);
+            } else if (selection.kernel_profile ==
+                    omni_xpu::device::BmgKernelProfile::b580) {
+                result["kernel_policy"] =
+                    bmg_kernel_policy_dict<
+                        omni_xpu::device::B580KernelPolicy>();
+            } else if (selection.kernel_profile ==
+                    omni_xpu::device::BmgKernelProfile::b60) {
                 result["kernel_policy"] =
                     bmg_kernel_policy_dict<
                         omni_xpu::device::B60KernelPolicy>();
-            } else {
-                result["kernel_profile"] =
-                    sku == omni_xpu::device::BmgSku::b70
-                    ? "b70"
-                    : "generic-bmg";
+            } else if (selection.kernel_profile ==
+                    omni_xpu::device::BmgKernelProfile::b70) {
                 result["kernel_policy"] =
                     bmg_kernel_policy_dict<
                         omni_xpu::device::B70KernelPolicy>();
+            } else {
+                result["kernel_policy"] =
+                    bmg_kernel_policy_dict<
+                        omni_xpu::device::GenericBmgKernelPolicy>();
             }
             return result;
         },
         py::arg("index") = 0);
+
+    auto layout = m.def_submodule(
+        "layout", "Validated layout and materialization fusions");
+#if defined(OMNI_XPU_ARCH_BMG)
+    layout.attr("__cat_pad_bmg__") = true;
+    layout.def(
+        "cat_pad_bmg",
+        &omni_xpu::layout::cat_pad_bmg,
+        "BMG temporal-prefix concatenation and symmetric spatial zero-pad",
+        py::arg("prefix"), py::arg("input"), py::arg("spatial_pad") = 1);
+#else
+    layout.attr("__cat_pad_bmg__") = false;
+#endif
     
     // GGUF Dequantization
     auto gguf = m.def_submodule("gguf", "GGUF dequantization kernels");
@@ -336,15 +594,37 @@ PYBIND11_MODULE(_C, m) {
         py::arg("seg_mod"), py::arg("eps") = 1e-6);
 
 #if defined(OMNI_XPU_ARCH_BMG)
+    norm.attr("__rms_norm_segmented_modulation__") = true;
     norm.attr("__group_norm_bmg__") = true;
+    norm.attr("__group_norm_seedvr_bmg__") = true;
+    norm.def(
+        "rms_norm_segmented_modulation_supported",
+        &omni_xpu::norm::rms_norm_segmented_modulation_supported,
+        "Whether native policy enables segmented RMSNorm modulation",
+        py::arg("input"));
+    norm.def(
+        "rms_norm_segmented_modulation",
+        &omni_xpu::norm::rms_norm_segmented_modulation,
+        "RMSNorm plus ordered segmented BF16 scale/shift modulation",
+        py::arg("weight"), py::arg("input"), py::arg("scale"),
+        py::arg("shift"), py::arg("starts"), py::arg("stops"),
+        py::arg("modulation_rows"), py::arg("eps") = 1e-6);
     norm.def(
         "group_norm_bmg",
         &omni_xpu::norm::group_norm_bmg,
         "BMG GroupNorm for validated Boogu Image Turbo activation shapes",
         py::arg("input"), py::arg("groups"), py::arg("weight"),
         py::arg("bias"), py::arg("eps") = 1e-6);
+    norm.def(
+        "group_norm_seedvr_bmg",
+        &omni_xpu::norm::group_norm_seedvr_bmg,
+        "BMG GroupNorm for validated SeedVR2 temporal-interleaved activations",
+        py::arg("input"), py::arg("groups"), py::arg("weight"),
+        py::arg("bias"), py::arg("eps") = 1e-6);
 #else
+    norm.attr("__rms_norm_segmented_modulation__") = false;
     norm.attr("__group_norm_bmg__") = false;
+    norm.attr("__group_norm_seedvr_bmg__") = false;
 #endif
 
 #if defined(OMNI_XPU_ARCH_PTL_H)
@@ -559,6 +839,13 @@ PYBIND11_MODULE(_C, m) {
         py::arg("x_int8"), py::arg("x_scale"), py::arg("weight"),
         py::arg("weight_scale"), py::arg("bias") = py::none(),
         py::arg("out_dtype_code") = 2);
+    int8.def("w4a8_linear_prequantized", &omni_xpu::int8_ops::w4a8_linear_prequantized,
+        "Grouped packed W4A8 linear without a materialized INT8 weight.\n"
+        "Decode each weight onto the INT8 grid before integer dot products.",
+        py::arg("input"), py::arg("x_scale"), py::arg("packed"),
+        py::arg("relative_scale"), py::arg("channel_scale"),
+        py::arg("codebook") = py::none(), py::arg("bias") = py::none(),
+        py::arg("group_size") = 16, py::arg("out_dtype_code") = 2);
     int8.def("int8_linear_prequantized_postop", &omni_xpu::int8_ops::int8_linear_prequantized_postop,
         "Scaled INT8 matmul with a fused oneDNN post-op: postop=1 swish (SiLU) on the dequantized\n"
         "accumulator, postop=2 elementwise multiply by `binary` ([M,N], output dtype).",
@@ -573,6 +860,14 @@ PYBIND11_MODULE(_C, m) {
         py::arg("weight_scale"), py::arg("bias"),
         py::arg("out_dtype_code"), py::arg("output"));
 #if defined(OMNI_XPU_ARCH_BMG)
+    int8.def(
+        "int8_linear_prequantized_residual",
+        &omni_xpu::int8_ops::int8_linear_prequantized_residual,
+        "BMG INT8 linear with scale and residual in the GEMM epilogue.",
+        py::arg("x_int8"), py::arg("x_scale"), py::arg("weight"),
+        py::arg("weight_scale"), py::arg("bias"),
+        py::arg("out_dtype_code"), py::arg("residual"),
+        py::arg("residual_scale"));
     int8.def(
         "int8_linear_pair_prequantized",
         &omni_xpu::int8_ops::int8_linear_pair_prequantized,
@@ -647,6 +942,13 @@ PYBIND11_MODULE(_C, m) {
     int8.def("rotate_convrot", &omni_xpu::int8_ops::rotate_convrot,
         "Regular Hadamard rotation using a cached matrix multiplication on the last dimension",
         py::arg("input"), py::arg("group_size") = 256);
+    int8.def("prepare_convrot_hadamard", &omni_xpu::int8_ops::prepare_convrot_hadamard,
+        "Prepare the persistent ConvRot Hadamard matrix under the caller's allocation context",
+        py::arg("exemplar"), py::arg("group_size") = 256,
+        py::arg("fp32") = false);
+    int8.def("clear_convrot_hadamard_cache", &omni_xpu::int8_ops::clear_convrot_hadamard_cache,
+        "Release cached ConvRot matrices for one XPU device after graph teardown",
+        py::arg("device_index"));
     int8.def("quantize_int8_convrot_weight", &omni_xpu::int8_ops::quantize_int8_convrot_weight,
         "Native ConvRot weight rotation followed by row-wise INT8 quantization",
         py::arg("weight"), py::arg("group_size") = 256,
@@ -692,4 +994,119 @@ PYBIND11_MODULE(_C, m) {
         "Clear INT8 oneDNN primitive cache");
     int8.def("int8_cache_stats", &omni_xpu::int8_ops::int8_cache_stats,
         "Return INT8 cache stats as (hits, misses, size)");
+#if defined(__linux__)
+    int8.def("release_onednn_int8_cache", &omni_xpu::int8_ops::release_onednn_int8_cache,
+        "Release INT8 states and flush the linked oneDNN primitive cache after XPU work stops");
+#endif
+
+    auto kitchen = m.def_submodule(
+        "kitchen", "Native Comfy Kitchen XPU operators");
+    kitchen.def("decode_attention", &omni_xpu::kitchen::decode_attention,
+        py::arg("q"), py::arg("k"), py::arg("v"), py::arg("lengths"), py::arg("causal")=true);
+    kitchen.def("decode_step_merge", &omni_xpu::kitchen::decode_step_merge,
+        py::arg("out"), py::arg("lse"), py::arg("q"), py::arg("k"), py::arg("v"), py::arg("merged"));
+    kitchen.def("decode_tree_merge", &omni_xpu::kitchen::decode_tree_merge);
+    kitchen.attr("gated_delta_ctl_ints") = 26;
+    kitchen.def("int8_decode_update", &omni_xpu::kitchen::int8_decode_update);
+    kitchen.def("int8_decode", &omni_xpu::kitchen::int8_decode);
+    kitchen.def("deltanet_conv_deferred", &omni_xpu::kitchen::deltanet_conv_deferred);
+    kitchen.def("gated_delta_decode_deferred", &omni_xpu::kitchen::gated_delta_decode_deferred);
+    kitchen.def(
+        "deltanet_conv_step",
+        &omni_xpu::kitchen::deltanet_conv_step,
+        "Depthwise causal decode convolution with in-place state and optional snapshots",
+        py::arg("proj"), py::arg("conv_state"), py::arg("conv_w"),
+        py::arg("conv_b") = py::none(),
+        py::arg("snapshots") = py::none());
+    kitchen.def(
+        "gated_delta_decode_fused",
+        &omni_xpu::kitchen::gated_delta_decode_fused,
+        "Up to eight Gated Delta decode steps with in-place FP32 state",
+        py::arg("mixed_qkv"), py::arg("x"), py::arg("w_a"),
+        py::arg("w_b"), py::arg("dt_bias"), py::arg("g_decay"),
+        py::arg("state"), py::arg("key_dim"), py::arg("key_heads"),
+        py::arg("scale"), py::arg("z"), py::arg("norm_weight"),
+        py::arg("eps"), py::arg("snapshots") = py::none());
+#if defined(OMNI_XPU_ARCH_BMG)
+    kitchen.def("supports_convrot_w4a4_dpas", &omni_xpu::kitchen::supports_convrot_w4a4_dpas,
+        py::arg("device"), "Whether the selected device can run the BMG signed INT4 projection.");
+    kitchen.def("try_convrot_w4a4_dpas", &omni_xpu::kitchen::try_convrot_w4a4_dpas,
+        py::arg("rotated"), py::arg("qweight"), py::arg("wscales"), py::arg("bias") = py::none(),
+        "Try packed BMG S4 x S4 projection after ConvRot; return None for unsupported inputs.");
+    kitchen.def("na3d_windowed", &omni_xpu::kitchen::na3d_windowed,
+                "B70 BF16 neighborhood attention with per-axis windows and causality",
+                py::arg("q"), py::arg("k"), py::arg("v"), py::arg("kernel_size"),
+                py::arg("is_causal"), py::arg("scale"));
+    kitchen.def("na3d", &omni_xpu::kitchen::na3d,
+                "B70 BF16 non-causal 3D neighborhood attention",
+                py::arg("q"), py::arg("k"), py::arg("v"), py::arg("time_window"),
+                py::arg("spatial_window"), py::arg("scale"));
+#endif
+    kitchen.def(
+        "gemv_awq_w4a16", &omni_xpu::kitchen::gemv_awq_w4a16,
+        "Native XPU AWQ W4A16 GEMV and dequantized GEMM",
+        py::arg("input"), py::arg("packed"), py::arg("scales"),
+        py::arg("zeros"), py::arg("bias") = py::none(),
+        py::arg("group_size") = 64);
+    kitchen.def(
+        "group_norm_silu_pad3d",
+        &omni_xpu::kitchen::group_norm_silu_pad3d,
+        "Per-frame GroupNorm, SiLU and reflect/zero padding on XPU",
+        py::arg("input"), py::arg("weight") = py::none(),
+        py::arg("bias") = py::none(), py::arg("groups") = 32,
+        py::arg("eps") = 1e-6,
+        py::arg("pad") = std::vector<int64_t>{0, 0, 0, 0, 0},
+        py::arg("silu") = true, py::arg("zero_pad") = false,
+        py::arg("out") = py::none(), py::arg("stats") = py::none());
+    kitchen.def("group_norm_stats3d", &omni_xpu::kitchen::group_norm_stats3d,
+        py::arg("input"), py::arg("groups")=32, py::arg("eps")=1e-6);
+    kitchen.def(
+        "group_norm_silu_pad3d_out",
+        &omni_xpu::kitchen::group_norm_silu_pad3d,
+        "Write per-frame GroupNorm, SiLU and padding to an XPU output view",
+        py::arg("input"), py::arg("weight"), py::arg("bias"),
+        py::arg("groups"), py::arg("eps"), py::arg("pad"),
+        py::arg("silu"), py::arg("zero_pad"), py::arg("out"), py::arg("stats")=py::none());
+    kitchen.def(
+        "fp16_linear", &omni_xpu::kitchen::fp16_linear,
+        "FP16 XPU linear with native bias and scaled-residual epilogue",
+        py::arg("input"), py::arg("weight"),
+        py::arg("bias") = py::none(),
+        py::arg("residual") = py::none(),
+        py::arg("residual_scale") = py::none());
+    kitchen.def(
+        "fp16_conv3d", &omni_xpu::kitchen::fp16_conv3d,
+        "FP16 XPU Conv3D with native bias and residual epilogue",
+        py::arg("input"), py::arg("weight"),
+        py::arg("bias") = py::none(),
+        py::arg("residual") = py::none(),
+        py::arg("stride") = std::vector<int64_t>{1, 1, 1},
+        py::arg("out") = py::none());
+    kitchen.def(
+        "fp16_conv3d_out", &omni_xpu::kitchen::fp16_conv3d,
+        "Write native FP16 Conv3D into an XPU output view",
+        py::arg("input"), py::arg("weight"), py::arg("bias"),
+        py::arg("residual"), py::arg("stride"), py::arg("out"));
+    kitchen.def(
+        "rms_norm_for_int8", &omni_xpu::kitchen::rms_norm_for_int8,
+        "XPU RMSNorm materialization for Kitchen INT8 projection",
+        py::arg("input"), py::arg("weight"), py::arg("eps") = 1e-6);
+    kitchen.def(
+        "gated_quantize_int8", &omni_xpu::int8_ops::gated_quantize_int8,
+        "XPU SiTU/SwiGLU, optional ConvRot and rowwise INT8 quantization",
+        py::arg("input"), py::arg("input_act"), py::arg("group_size") = 0);
+    kitchen.def(
+        "rms_norm_quantize_int8", &omni_xpu::kitchen::rms_norm_quantize_int8,
+        "XPU RMSNorm and rowwise INT8 quantization in one launch",
+        py::arg("input"), py::arg("weight"), py::arg("eps") = 1e-6);
+    kitchen.def(
+        "rms_norm_convrot_quantize_int8",
+        &omni_xpu::int8_ops::rms_norm_convrot_quantize_int8,
+        "XPU RMSNorm, ConvRot and rowwise INT8 quantization in one launch",
+        py::arg("input"), py::arg("weight"),
+        py::arg("eps") = 1e-6, py::arg("group_size") = 256);
+    kitchen.def(
+        "scaled_residual", &omni_xpu::kitchen::scaled_residual,
+        "XPU residual + scale * projection epilogue",
+        py::arg("input"), py::arg("residual"), py::arg("residual_scale"));
 }

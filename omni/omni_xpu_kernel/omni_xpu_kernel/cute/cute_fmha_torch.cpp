@@ -21,6 +21,7 @@
 #endif
 #include <ATen/ATen.h>
 #include <c10/xpu/XPUStream.h>
+#include <c10/core/DeviceGuard.h>
 #include <torch/all.h>
 #include <torch/library.h>
 
@@ -48,6 +49,9 @@
 #include "../csrc/device_utils.h"
 #endif
 #include "cute_fmha_config.h"
+#if defined(OMNI_XPU_ARCH_BMG)
+#include "cute_fmha_fp32_mma.h"
+#endif
 
 using namespace cute;
 
@@ -436,6 +440,49 @@ at::Tensor sdp(const at::Tensor& q, const at::Tensor& k, const at::Tensor& v) {
 }
 
 #if defined(OMNI_XPU_ARCH_BMG)
+// The vision encoder supplies FP32 Q/K/V with D72. CuTe's bounded online
+// softmax is shared with the existing half/BF16 kernels; FP32 fragments use
+// the three-product DPAS atom above. No dense Lq*Lkv buffer is allocated.
+at::Tensor sdp_bhld_fp32_d72(
+    const at::Tensor& q, const at::Tensor& k, const at::Tensor& v) {
+  TORCH_CHECK(q.dim() == 4 && k.dim() == 4 && v.dim() == 4,
+              "cute_fmha: FP32 D72 expects [B,H,L,D]");
+  TORCH_CHECK(q.device().is_xpu() && k.device() == q.device() && v.device() == q.device(),
+              "cute_fmha: FP32 D72 requires Q/K/V on the same XPU");
+  c10::OptionalDeviceGuard device_guard(q.device());
+  TORCH_CHECK(q.scalar_type() == at::kFloat && k.scalar_type() == at::kFloat &&
+              v.scalar_type() == at::kFloat, "cute_fmha: D72 requires FP32 Q/K/V");
+  const int B = checked_int(q.size(0), "batch");
+  const int H = checked_int(q.size(1), "heads");
+  const int Lq = checked_int(q.size(2), "query length");
+  const int Lkv = checked_int(k.size(2), "key/value length");
+  constexpr int D = 72;
+  TORCH_CHECK(B > 0 && H > 0 && Lq > 0 && Lkv > 0 && q.size(3) == D,
+              "cute_fmha: FP32 D72 requires positive B/H/L and head_dim=72");
+  TORCH_CHECK(k.size(0) == B && v.size(0) == B && k.size(1) == H &&
+              v.size(1) == H && k.size(3) == D && v.size(3) == D &&
+              v.size(2) == Lkv, "cute_fmha: FP32 D72 Q/K/V shape mismatch");
+  TORCH_CHECK(q.stride(3) == 1 && k.stride(3) == 1 && v.stride(3) == 1,
+              "cute_fmha: FP32 D72 requires unit channel stride");
+  // Lkv is checked int32, so sum(exp(score-max)) < 2^31. Scale V by
+  // 2^-32 to bound the unnormalized P*V below FLT_MAX/2, preserving tiny P.
+  // Do this once outside FMHA's Q-tile loop; inputs remain unmodified.
+  auto scaled_v = at::mul(v, 0x1p-32f);
+  auto out = at::empty({B, Lq, H, D}, q.options());
+  const float scale = 1.0f / std::sqrt(static_cast<float>(D));
+  // D72 fills five 16-wide V tiles (80 columns) instead of six.
+  run_d128_tile<float, 2, 256, 16, 8, 16, 80, 32>(
+      q.data_ptr(), k.data_ptr(), scaled_v.data_ptr(), out.data_ptr(),
+      B, H, Lq, Lkv, D, scale,
+      q.stride(2), q.stride(1), q.stride(0),
+      k.stride(2), k.stride(1), k.stride(0),
+      scaled_v.stride(2), scaled_v.stride(1), scaled_v.stride(0),
+      out.stride(1), out.stride(2), out.stride(0));
+  // Restore the exact power of two only after softmax normalization.
+  out.mul_(0x1p32f);
+  return out.permute({0, 2, 1, 3});
+}
+
 at::Tensor sdp_wan22_cross(
     const at::Tensor& q,
     const at::Tensor& k,
@@ -671,6 +718,74 @@ at::Tensor sdp_minimax_h3_vae_d64(
 #ifndef CUTE_FMHA_VAE_KV
 #define CUTE_FMHA_VAE_KV 0
 #endif
+  // Only the measured E210/E211 S1797 contract selects KV64 by default. The
+  // physical-B580 selector exposes the same value for attributable A/B only.
+  // An unforced physical B580 retains KV32 but uses its independently validated
+  // Q128/SG8 geometry. Every shorter legal tile and every B50/B70/generic BMG
+  // device retains the shipped Q256/SG16/KV32 instance.
+  if (L == 1797) {
+    auto& queue =
+        c10::xpu::getCurrentXPUStream(q.device().index()).queue();
+    const auto selection =
+        omni_xpu::device::get_bmg_selection_unwarned(queue);
+    if (selection.b580_policy_candidate ==
+        omni_xpu::device::B580PolicyCandidate::
+            h3_vae_d64_s1797_kv_tile) {
+      run_d128_tile<
+          cutlass::half_t,
+          0,
+          0,
+          0,
+          0,
+          0,
+          64,
+          omni_xpu::device::B580H3VaeD64S1797CandidatePolicy::
+              h3_vae_d64_s1797_kv_tile>(
+          q.data_ptr(), k.data_ptr(), v.data_ptr(), output.data_ptr(), B, H, L,
+          L, D, scale, q.stride(2), q.stride(1), q.stride(0), k.stride(2),
+          k.stride(1), k.stride(0), v.stride(2), v.stride(1), v.stride(0),
+          output.stride(2), output.stride(1), output.stride(0));
+      return output;
+    }
+    if (selection.physical_sku == omni_xpu::device::BmgSku::b580 &&
+        !selection.forced) {
+      run_d128_tile<
+          cutlass::half_t,
+          0,
+          128,
+          8,
+          0,
+          0,
+          64,
+          omni_xpu::device::B580KernelPolicy::
+              h3_vae_d64_s1797_kv_tile>(
+          q.data_ptr(), k.data_ptr(), v.data_ptr(), output.data_ptr(), B, H, L,
+          L, D, scale, q.stride(2), q.stride(1), q.stride(0), k.stride(2),
+          k.stride(1), k.stride(0), v.stride(2), v.stride(1), v.stride(0),
+          output.stride(2), output.stride(1), output.stride(0));
+      return output;
+    }
+    if (selection.kernel_profile ==
+        omni_xpu::device::BmgKernelProfile::b60) {
+      run_d128_tile<
+          cutlass::half_t,
+          0,
+          0,
+          0,
+          0,
+          0,
+          64,
+          omni_xpu::device::B60KernelPolicy::h3_vae_d64_s1797_kv_tile>(
+          q.data_ptr(), k.data_ptr(), v.data_ptr(), output.data_ptr(), B, H, L,
+          L, D, scale, q.stride(2), q.stride(1), q.stride(0), k.stride(2),
+          k.stride(1), k.stride(0), v.stride(2), v.stride(1), v.stride(0),
+          output.stride(2), output.stride(1), output.stride(0));
+      return output;
+    }
+  }
+  // b70: BMG builds pass -DCUTE_FMHA_VAE_KV=64 -DCUTE_FMHA_VAE_STAGES=3 (setup.py), so B70 and
+  // any BMG device without a branch above take KV64 / 3 stages here, not KV32
+  // (B70 phase 1f: 16% faster on this route).
   run_d128_tile<cutlass::half_t, CUTE_FMHA_VAE_STAGES, CUTE_FMHA_VAE_QTILE,
                 (CUTE_FMHA_VAE_QTILE > 0 ? CUTE_FMHA_VAE_QTILE / 16 : 0),
                 0, 0, 64, CUTE_FMHA_VAE_KV>(
@@ -712,10 +827,49 @@ at::Tensor sdp_bhld_d120(
 #if defined(OMNI_XPU_ARCH_BMG)
     auto& queue =
         c10::xpu::getCurrentXPUStream(q.device().index()).queue();
+    // The public Python wrapper asks the core _C extension to emit the one-shot
+    // policy warning. This sidecar only selects a profile, avoiding one warning
+    // per DSO when both native components are used in the same process.
+    const auto selection =
+        omni_xpu::device::get_bmg_selection_unwarned(queue);
     const bool use_b60 =
-        omni_xpu::device::use_b60_kernel_profile(queue);
+        selection.kernel_profile == omni_xpu::device::BmgKernelProfile::b60;
+    const bool use_b580 =
+        selection.kernel_profile == omni_xpu::device::BmgKernelProfile::b580;
+    const bool use_b580_candidate =
+        selection.b580_policy_candidate ==
+        omni_xpu::device::B580PolicyCandidate::d120_l4205_v_tile;
     // B60's L4205 workflow benefits from a 64-wide V tile. B70 and
     // unrecognized BMG IDs keep the shipped V32 specialization.
+    if (use_b580_candidate && L == 4205) {
+      run_d128_tile<
+          cutlass::half_t,
+          1,
+          0,
+          0,
+          0,
+          omni_xpu::device::B580D120L4205CandidatePolicy::
+              d120_l4205_v_tile>(
+          q.data_ptr(), k.data_ptr(), v.data_ptr(), o.data_ptr(), B, H, L, L,
+          D, scale, q.stride(2), q.stride(1), q.stride(0), k.stride(2),
+          k.stride(1), k.stride(0), v.stride(2), v.stride(1), v.stride(0),
+          o.stride(2), o.stride(1), o.stride(0));
+      return o;
+    }
+    if (use_b580 && L == 4205) {
+      run_d128_tile<
+          cutlass::half_t,
+          1,
+          0,
+          0,
+          0,
+          omni_xpu::device::B580KernelPolicy::d120_l4205_v_tile>(
+          q.data_ptr(), k.data_ptr(), v.data_ptr(), o.data_ptr(), B, H, L, L,
+          D, scale, q.stride(2), q.stride(1), q.stride(0), k.stride(2),
+          k.stride(1), k.stride(0), v.stride(2), v.stride(1), v.stride(0),
+          o.stride(2), o.stride(1), o.stride(0));
+      return o;
+    }
     if (use_b60 && L == 4205) {
       run_d128_tile<
           cutlass::half_t,
@@ -777,6 +931,10 @@ at::Tensor sdp_bhld_d120(
 #define CUTE_FMHA_D120_IMPL(m)
 #endif
 #if defined(OMNI_XPU_ARCH_BMG)
+#define CUTE_FMHA_FP32_D72_DEF(m) \
+  m.def("sdp_bhld_fp32_d72(Tensor q, Tensor k, Tensor v) -> Tensor");
+#define CUTE_FMHA_FP32_D72_IMPL(m) \
+  m.impl("sdp_bhld_fp32_d72", &sdp_bhld_fp32_d72);
 #define CUTE_FMHA_WAN22_DEF(m) \
   m.def("sdp_wan22_cross(Tensor q, Tensor k, Tensor v) -> Tensor");
 #define CUTE_FMHA_WAN22_IMPL(m) \
@@ -790,6 +948,8 @@ at::Tensor sdp_bhld_d120(
 #define CUTE_FMHA_H3_VAE_D64_IMPL(m) \
   m.impl("sdp_minimax_h3_vae_d64", &sdp_minimax_h3_vae_d64);
 #else
+#define CUTE_FMHA_FP32_D72_DEF(m)
+#define CUTE_FMHA_FP32_D72_IMPL(m)
 #define CUTE_FMHA_WAN22_DEF(m)
 #define CUTE_FMHA_WAN22_IMPL(m)
 #define CUTE_FMHA_BHLD_D128_DEF(m)
@@ -800,6 +960,7 @@ at::Tensor sdp_bhld_d120(
 #define CUTE_FMHA_LIB_(NS) \
   TORCH_LIBRARY(NS, m) { \
     m.def("sdp(Tensor q, Tensor k, Tensor v) -> Tensor"); \
+    CUTE_FMHA_FP32_D72_DEF(m) \
     CUTE_FMHA_WAN22_DEF(m) \
     CUTE_FMHA_BHLD_D128_DEF(m) \
     CUTE_FMHA_H3_VAE_D64_DEF(m) \
@@ -807,6 +968,7 @@ at::Tensor sdp_bhld_d120(
   } \
   TORCH_LIBRARY_IMPL(NS, XPU, m) { \
     m.impl("sdp", &sdp); \
+    CUTE_FMHA_FP32_D72_IMPL(m) \
     CUTE_FMHA_WAN22_IMPL(m) \
     CUTE_FMHA_BHLD_D128_IMPL(m) \
     CUTE_FMHA_H3_VAE_D64_IMPL(m) \

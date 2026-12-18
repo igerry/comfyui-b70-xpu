@@ -1,28 +1,88 @@
-diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.rej' -x '*.pre-*' -x '*.bak*' -x '*.so' -x .git -x dist -x .pytest_cache a/omni_xpu_kernel/omni_xpu_kernel/_version.py b/omni_xpu_kernel/omni_xpu_kernel/_version.py
---- a/omni_xpu_kernel/omni_xpu_kernel/_version.py	2026-08-10 07:44:55.000000000 +0000
-+++ b/omni_xpu_kernel/omni_xpu_kernel/_version.py	2026-10-09 09:35:32.522878158 +0000
-@@ -14,7 +14,7 @@
+diff -ruN -x __pycache__ -x *.pyc -x build -x *.egg-info -x *.orig -x *.rej -x *.pre-* -x *.bak* -x *.so -x .git -x dist -x .pytest_cache a/omni_xpu_kernel/README.md b/omni_xpu_kernel/README.md
+--- a/omni_xpu_kernel/README.md	2026-11-17 18:04:09
++++ b/omni_xpu_kernel/README.md	2026-12-18 15:53:03
+@@ -57,8 +57,8 @@
+ version such as:
+ 
+ ```text
+-omni_xpu_kernel-0.2.0b3+torch214.bmg
+-omni_xpu_kernel-0.2.0b3+torch214.ptlh
++omni_xpu_kernel-0.2.0b4+torch214.bmg
++omni_xpu_kernel-0.2.0b4+torch214.ptlh
+ ```
+ 
+ Build and install a different wheel for every Torch/GPU pair. The wheel
+diff -ruN -x __pycache__ -x *.pyc -x build -x *.egg-info -x *.orig -x *.rej -x *.pre-* -x *.bak* -x *.so -x .git -x dist -x .pytest_cache a/omni_xpu_kernel/WHL_BUILD_INSTALL.md b/omni_xpu_kernel/WHL_BUILD_INSTALL.md
+--- a/omni_xpu_kernel/WHL_BUILD_INSTALL.md	2026-11-16 13:54:45
++++ b/omni_xpu_kernel/WHL_BUILD_INSTALL.md	2026-12-18 15:53:03
+@@ -1,10 +1,10 @@
+ # omni_xpu_kernel Windows WHL 构建与 Portable 安装
+ 
+-> **源码版本更新 — 2026-10-20。** 当前源码的 image / native wheel 基础版本为
+-> `0.2.0-b3` / `0.2.0b3`，例如 Torch 2.14 BMG wheel 为
+-> `0.2.0b3+torch214.bmg`。下方 2026-10-09 通知与各节的 b2 wheel 文件名、
++> **源码版本更新 — 2026-11-18。** 当前源码的 image / native wheel 基础版本为
++> `0.2.0-b4` / `0.2.0b4`，例如 Torch 2.14 BMG wheel 为
++> `0.2.0b4+torch214.bmg`。下方 2026-10-09 通知与各节的 b2 wheel 文件名、
+ > SHA 和验收记录保留为历史身份；从当前源码构建时，应按实际 Torch/target
+-> 选择 b3 wheel。Windows b3 wheel 尚未完成构建与安装态验收。
++> 选择 b4 wheel。Windows b4 wheel 尚未完成构建与安装态验收。
+ 
+ > **Windows oneDNN 选择说明 — 2026-10-30。** 下列版本组合和 v3.12.3 源码构建
+ > 步骤供配置环境时参考，不是构建版本白名单。使用 `DNNLROOT` 或显式路径选择
+diff -ruN -x __pycache__ -x *.pyc -x build -x *.egg-info -x *.orig -x *.rej -x *.pre-* -x *.bak* -x *.so -x .git -x dist -x .pytest_cache a/omni_xpu_kernel/omni_xpu_kernel/_version.py b/omni_xpu_kernel/omni_xpu_kernel/_version.py
+--- a/omni_xpu_kernel/omni_xpu_kernel/_version.py	2026-11-16 13:54:45
++++ b/omni_xpu_kernel/omni_xpu_kernel/_version.py	2026-12-18 15:53:03
+@@ -12,8 +12,8 @@
+ # Docker tags cannot contain the PEP 440 ``+`` local-version separator, so the
+ # image keeps the shared base version while Python artifacts add the Torch ABI
  # they were compiled against.
- __image_version__ = "0.2.0-b1"
- __base_version__ = "0.2.0b1"
--__supported_torch_minors__ = ("2.10", "2.11", "2.12")
-+__supported_torch_minors__ = ("2.10", "2.11", "2.12", "2.13", "2.14")
+-__image_version__ = "0.2.0-b3"
+-__base_version__ = "0.2.0b3"
++__image_version__ = "0.2.0-b4"
++__base_version__ = "0.2.0b4"
+ __supported_torch_minors__ = ("2.10", "2.11", "2.12", "2.13", "2.14")
  __supported_xpu_targets__ = ("bmg", "ptl-h")
  
+diff -ruN -x __pycache__ -x *.pyc -x build -x *.egg-info -x *.orig -x *.rej -x *.pre-* -x *.bak* -x *.so -x .git -x dist -x .pytest_cache a/omni_xpu_kernel/omni_xpu_kernel/csrc/bindings.cpp b/omni_xpu_kernel/omni_xpu_kernel/csrc/bindings.cpp
+--- a/omni_xpu_kernel/omni_xpu_kernel/csrc/bindings.cpp	2026-11-16 13:54:45
++++ b/omni_xpu_kernel/omni_xpu_kernel/csrc/bindings.cpp	2026-12-18 15:53:03
+@@ -9,6 +9,7 @@
+ // Rotary: Fused rotary position embedding
+ // ============================================================================
  
-diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.rej' -x '*.pre-*' -x '*.bak*' -x '*.so' -x .git -x dist -x .pytest_cache a/omni_xpu_kernel/omni_xpu_kernel/csrc/bindings.cpp b/omni_xpu_kernel/omni_xpu_kernel/csrc/bindings.cpp
---- a/omni_xpu_kernel/omni_xpu_kernel/csrc/bindings.cpp	2026-08-07 00:52:57.000000000 +0000
-+++ b/omni_xpu_kernel/omni_xpu_kernel/csrc/bindings.cpp	2026-10-09 09:35:32.522280533 +0000
-@@ -30,6 +30,8 @@
++#include <array>
+ #include <torch/extension.h>
+ #include <pybind11/stl.h>
+ 
+@@ -17,9 +18,17 @@
+ #include "kernel_tuning_overrides.h"
+ #include "utils.h"
+ #include "kitchen_decode.h"
++#include "kitchen_convrot_w4a4.h"
+ 
+ namespace omni_xpu {
+ namespace kitchen {
++#if defined(OMNI_XPU_ARCH_BMG)
++    torch::Tensor na3d(const torch::Tensor& q, const torch::Tensor& k, const torch::Tensor& v,
++                       int64_t time_window, int64_t spatial_window, double scale);
++    torch::Tensor na3d_windowed(const torch::Tensor& q, const torch::Tensor& k, const torch::Tensor& v,
++                                std::array<int64_t, 3> kernel_size, std::array<bool, 3> is_causal,
++                                double scale);
++#endif
+     torch::Tensor gemv_awq_w4a16(
+         torch::Tensor input, torch::Tensor packed, torch::Tensor scales,
+         torch::Tensor zeros, std::optional<torch::Tensor> bias,
+@@ -78,6 +87,8 @@
  }
  namespace norm {
      torch::Tensor rms_norm(torch::Tensor weight, torch::Tensor input, double eps);
 +    torch::Tensor rms_norm_mod(torch::Tensor weight, torch::Tensor input, torch::Tensor scale,
 +        torch::Tensor shift, torch::Tensor seg_end, torch::Tensor seg_mod, double eps);
  #if defined(OMNI_XPU_ARCH_BMG)
-     torch::Tensor group_norm_bmg(
-         torch::Tensor input, int64_t groups, torch::Tensor weight,
-@@ -105,6 +107,10 @@
+     bool rms_norm_segmented_modulation_supported(torch::Tensor input);
+     torch::Tensor rms_norm_segmented_modulation(
+@@ -172,6 +183,10 @@
          torch::Tensor x_int8, torch::Tensor x_scale, torch::Tensor weight,
          torch::Tensor weight_scale, std::optional<torch::Tensor> bias,
          int64_t out_dtype_code);
@@ -33,7 +93,7 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
      torch::Tensor int8_linear_prequantized_out(
          torch::Tensor x_int8, torch::Tensor x_scale, torch::Tensor weight,
          torch::Tensor weight_scale, std::optional<torch::Tensor> bias,
-@@ -144,6 +150,16 @@
+@@ -219,6 +234,16 @@
          torch::Tensor weight, int64_t group_size, int64_t stochastic_rounding);
      torch::Tensor dequantize_int8_convrot_weight(
          torch::Tensor q, torch::Tensor scale, int64_t group_size);
@@ -50,7 +110,7 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
      torch::Tensor fused_scaleback(torch::Tensor gemm_result, torch::Tensor x_scale,
                                    torch::Tensor w_scale, std::optional<torch::Tensor> bias,
                                    int64_t out_dtype_code);
-@@ -313,6 +329,11 @@
+@@ -562,6 +587,11 @@
      norm.def("rms_norm", &omni_xpu::norm::rms_norm,
          "RMSNorm using ESIMD optimization",
          py::arg("weight"), py::arg("input"), py::arg("eps") = 1e-6);
@@ -61,11 +121,11 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
 +        py::arg("seg_mod"), py::arg("eps") = 1e-6);
  
  #if defined(OMNI_XPU_ARCH_BMG)
-     norm.attr("__group_norm_bmg__") = true;
-@@ -538,6 +559,11 @@
-         py::arg("x_int8"), py::arg("x_scale"), py::arg("weight"),
-         py::arg("weight_scale"), py::arg("bias") = py::none(),
-         py::arg("out_dtype_code") = 2);
+     norm.attr("__rms_norm_segmented_modulation__") = true;
+@@ -816,6 +846,11 @@
+         py::arg("relative_scale"), py::arg("channel_scale"),
+         py::arg("codebook") = py::none(), py::arg("bias") = py::none(),
+         py::arg("group_size") = 16, py::arg("out_dtype_code") = 2);
 +    int8.def("int8_linear_prequantized_postop", &omni_xpu::int8_ops::int8_linear_prequantized_postop,
 +        "Scaled INT8 matmul with a fused oneDNN post-op: postop=1 swish (SiLU) on the dequantized\n"
 +        "accumulator, postop=2 elementwise multiply by `binary` ([M,N], output dtype).",
@@ -74,7 +134,7 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
      int8.def(
          "int8_linear_prequantized_out",
          &omni_xpu::int8_ops::int8_linear_prequantized_out,
-@@ -628,6 +654,22 @@
+@@ -921,6 +956,22 @@
      int8.def("dequantize_int8_convrot_weight", &omni_xpu::int8_ops::dequantize_int8_convrot_weight,
          "Dequantize INT8 ConvRot weight and apply the inverse orthogonal rotation",
          py::arg("q"), py::arg("scale"), py::arg("group_size") = 256);
@@ -97,9 +157,31 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
      int8.def("fused_scaleback", &omni_xpu::int8_ops::fused_scaleback,
          "ESIMD fused scale-back: int32 GEMM result → output dtype in single pass.\n"
          "Fuses: int32→f32 cast + scale multiply + dtype conversion + bias add.\n"
-diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.rej' -x '*.pre-*' -x '*.bak*' -x '*.so' -x .git -x dist -x .pytest_cache a/omni_xpu_kernel/omni_xpu_kernel/csrc/int8_convrot_quant_esimd.cpp b/omni_xpu_kernel/omni_xpu_kernel/csrc/int8_convrot_quant_esimd.cpp
---- a/omni_xpu_kernel/omni_xpu_kernel/csrc/int8_convrot_quant_esimd.cpp	2026-07-23 09:11:55.000000000 +0000
-+++ b/omni_xpu_kernel/omni_xpu_kernel/csrc/int8_convrot_quant_esimd.cpp	2026-10-09 09:35:32.521908585 +0000
+@@ -976,6 +1027,21 @@
+         py::arg("state"), py::arg("key_dim"), py::arg("key_heads"),
+         py::arg("scale"), py::arg("z"), py::arg("norm_weight"),
+         py::arg("eps"), py::arg("snapshots") = py::none());
++#if defined(OMNI_XPU_ARCH_BMG)
++    kitchen.def("supports_convrot_w4a4_dpas", &omni_xpu::kitchen::supports_convrot_w4a4_dpas,
++        py::arg("device"), "Whether the selected device can run the BMG signed INT4 projection.");
++    kitchen.def("try_convrot_w4a4_dpas", &omni_xpu::kitchen::try_convrot_w4a4_dpas,
++        py::arg("rotated"), py::arg("qweight"), py::arg("wscales"), py::arg("bias") = py::none(),
++        "Try packed BMG S4 x S4 projection after ConvRot; return None for unsupported inputs.");
++    kitchen.def("na3d_windowed", &omni_xpu::kitchen::na3d_windowed,
++                "B70 BF16 neighborhood attention with per-axis windows and causality",
++                py::arg("q"), py::arg("k"), py::arg("v"), py::arg("kernel_size"),
++                py::arg("is_causal"), py::arg("scale"));
++    kitchen.def("na3d", &omni_xpu::kitchen::na3d,
++                "B70 BF16 non-causal 3D neighborhood attention",
++                py::arg("q"), py::arg("k"), py::arg("v"), py::arg("time_window"),
++                py::arg("spatial_window"), py::arg("scale"));
++#endif
+     kitchen.def(
+         "gemv_awq_w4a16", &omni_xpu::kitchen::gemv_awq_w4a16,
+         "Native XPU AWQ W4A16 GEMV and dequantized GEMM",
+diff -ruN -x __pycache__ -x *.pyc -x build -x *.egg-info -x *.orig -x *.rej -x *.pre-* -x *.bak* -x *.so -x .git -x dist -x .pytest_cache a/omni_xpu_kernel/omni_xpu_kernel/csrc/int8_convrot_quant_esimd.cpp b/omni_xpu_kernel/omni_xpu_kernel/csrc/int8_convrot_quant_esimd.cpp
+--- a/omni_xpu_kernel/omni_xpu_kernel/csrc/int8_convrot_quant_esimd.cpp	2026-11-16 13:54:45
++++ b/omni_xpu_kernel/omni_xpu_kernel/csrc/int8_convrot_quant_esimd.cpp	2026-12-18 15:53:03
 @@ -1,5 +1,6 @@
  #include <torch/extension.h>
  #include <sycl/sycl.hpp>
@@ -107,7 +189,7 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
  #include <sycl/ext/intel/esimd.hpp>
  
  #include <tuple>
-@@ -14,6 +15,13 @@
+@@ -18,6 +19,14 @@
  namespace int8_ops {
  namespace {
  
@@ -118,10 +200,11 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
 +#define OMNI_CONVROT_QUANT_GRF 128
 +#endif
 +#endif
- #ifndef OMNI_CONVROT_QUANT_WG_SIZE
- #if defined(OMNI_XPU_ARCH_PTL_H)
- #define OMNI_CONVROT_QUANT_WG_SIZE 1
-@@ -62,6 +70,24 @@
++
+ template<int Stride, int GroupSize>
+ inline void radix4_hadamard_stage(simd<float, GroupSize>& values) {
+ #pragma unroll
+@@ -150,6 +159,24 @@
  }
  
  template<typename InputT, int GroupSize>
@@ -146,7 +229,7 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
  void quantize_convrot_kernel(
      const InputT* __restrict__ input,
      int8_t* __restrict__ output,
-@@ -73,16 +99,36 @@
+@@ -161,16 +188,36 @@
      const int64_t padded =
          (rows + WorkGroupSize - 1) / WorkGroupSize * WorkGroupSize;
      auto cgf = [&](sycl::handler& handle) {
@@ -184,7 +267,7 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
                      simd<float, GroupSize> values =
                          load_rotated<InputT, GroupSize>(
                              input + row_start + group * GroupSize);
-@@ -97,21 +143,17 @@
+@@ -185,22 +232,18 @@
                  const float inv_scale = 1.0f / scale;
                  scales[row] = scale;
  
@@ -210,14 +293,15 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
 +                    quantize_store_group<InputT, GroupSize>(
 +                        input, output, row_start + (group + 1) * GroupSize,
 +                        inv_scale);
-+                }
+                 }
 +                for (; group < groups; ++group) {
 +                    quantize_store_group<InputT, GroupSize>(
 +                        input, output, row_start + group * GroupSize, inv_scale);
-                 }
++                }
              });
      };
-@@ -139,6 +181,570 @@
+     utils::submit_kernel(cgf, device, "int8_convrot_quantize_fused");
+@@ -227,6 +270,570 @@
      }
  }
  
@@ -788,20 +872,537 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
  }  // namespace
  
  std::tuple<torch::Tensor, torch::Tensor> quantize_int8_convrot_fused(
-diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.rej' -x '*.pre-*' -x '*.bak*' -x '*.so' -x .git -x dist -x .pytest_cache a/omni_xpu_kernel/omni_xpu_kernel/csrc/kitchen_rms_rope_sycl.cpp b/omni_xpu_kernel/omni_xpu_kernel/csrc/kitchen_rms_rope_sycl.cpp
---- a/omni_xpu_kernel/omni_xpu_kernel/csrc/kitchen_rms_rope_sycl.cpp	2026-08-04 05:47:48.000000000 +0000
-+++ b/omni_xpu_kernel/omni_xpu_kernel/csrc/kitchen_rms_rope_sycl.cpp	2026-09-06 13:22:41.284070937 +0000
-@@ -2,6 +2,7 @@
- #include <sycl/sycl.hpp>
- 
+diff -ruN -x __pycache__ -x *.pyc -x build -x *.egg-info -x *.orig -x *.rej -x *.pre-* -x *.bak* -x *.so -x .git -x dist -x .pytest_cache a/omni_xpu_kernel/omni_xpu_kernel/csrc/kitchen_convrot_w4a4.cpp b/omni_xpu_kernel/omni_xpu_kernel/csrc/kitchen_convrot_w4a4.cpp
+--- a/omni_xpu_kernel/omni_xpu_kernel/csrc/kitchen_convrot_w4a4.cpp	1970-01-01 10:00:00
++++ b/omni_xpu_kernel/omni_xpu_kernel/csrc/kitchen_convrot_w4a4.cpp	2026-12-18 15:53:03
+@@ -0,0 +1,290 @@
++#if defined(OMNI_XPU_ARCH_BMG)
++#include <ATen/ATen.h>
++#include <c10/xpu/XPUFunctions.h>
++#include <c10/xpu/XPUStream.h>
++#include <sycl/ext/intel/esimd.hpp>
++#include <sycl/ext/intel/esimd/xmx/dpas.hpp>
++#include <sycl/ext/intel/experimental/esimd/memory.hpp>
++#include <sycl/sycl.hpp>
++
++#include "kitchen_convrot_w4a4.h"
++
++namespace omni_xpu::kitchen {
++namespace {
++namespace es = sycl::ext::intel::esimd;
++namespace mem = sycl::ext::intel::experimental::esimd;
++using es::simd;
++using Precision = es::xmx::dpas_argument_type;
++using BFloat16 = sycl::ext::oneapi::bfloat16;
++
++template <class T>
++inline float row_scale(sycl::group<1> group, uint16_t peak) {
++    peak = sycl::reduce_over_group(group, peak, sycl::maximum<uint16_t>());
++    const float maximum = float(sycl::bit_cast<T>(peak));
++    return float(T((sycl::isnan(maximum) ? maximum : sycl::fmax(maximum, float(T(1e-10f)))) / 7.0f));
++}
++
++template <class T>
++inline uint8_t quantize_nibble(T value, float scale, float reciprocal) {
++    // Kitchen rounds the division to the input dtype before round-to-even.
++    const float input = float(value);
++    // For FP16 underflow, nonzero / zero clamps to +/-7; zero / zero packs as zero.
++    if (scale == 0)
++        return input > 0 ? 7 : (input < 0 ? (-7 & 15) : 0);
++    const float approx = input * reciprocal;
++    const float rounded = float(T(sycl::fma(sycl::fma(-scale, approx, input), reciprocal, approx)));
++    return sycl::isnan(rounded) ? 0 : int(sycl::clamp(sycl::rint(rounded), -7.0f, 7.0f)) & 15;
++}
++
++template <class T>
++void pack_rows(sycl::queue& queue, const T* x, uint8_t* packed, float* scales, int rows, int depth) {
++    constexpr int lanes = 128;
++    queue.parallel_for(sycl::nd_range<1>(size_t(rows) * lanes, lanes), [=](sycl::nd_item<1> item) {
++        const int row = item.get_group(0), lane = item.get_local_id(0);
++        const T* input = x + int64_t(row) * depth;
++        uint16_t peak = 0;
++        for (int k = lane; k < depth; k += lanes) {
++            // For both 16-bit floating formats, absolute codes are ordered and NaNs sort last.
++            uint16_t magnitude = sycl::bit_cast<uint16_t>(input[k]) & 0x7fff;
++            peak = sycl::max(peak, magnitude);
++        }
++        const float scale = row_scale<T>(item.get_group(), peak);
++        if (lane == 0)
++            scales[row] = scale;
++        const float reciprocal = 1.0f / scale;
++        for (int k = lane; k < depth / 2; k += lanes) {
++            packed[int64_t(row) * (depth / 2) + k] = quantize_nibble(input[2 * k], scale, reciprocal) |
++                (quantize_nibble(input[2 * k + 1], scale, reciprocal) << 4);
++        }
++    });
++}
++
++// Keep the loaded values across the row reduction for the common MOSS widths.
++template <class T, int depth>
++void pack_rows_cached(sycl::queue& queue, const T* x, uint8_t* packed, float* scales, int rows) {
++    constexpr int lanes = 128, pairs = 4;
++    constexpr int chunks = depth / (2 * pairs * lanes);
++    static_assert(depth % (2 * pairs * lanes) == 0);
++    using Input = sycl::vec<uint32_t, pairs>;
++    using Output = sycl::vec<uint8_t, pairs>;
++    queue.parallel_for(sycl::nd_range<1>(size_t(rows) * lanes, lanes), [=](sycl::nd_item<1> item) {
++        const size_t row = item.get_group(0), lane = item.get_local_id(0);
++        const auto* input = reinterpret_cast<const Input*>(x + row * depth);
++        auto* output = reinterpret_cast<Output*>(packed + row * (depth / 2));
++        Input values[chunks];
++        uint16_t peak = 0;
++#pragma unroll
++        for (int i = 0; i < chunks; ++i) {
++            values[i] = input[i * lanes + lane];
++#pragma unroll
++            for (int j = 0; j < pairs; ++j) {
++                const uint32_t pair = values[i][j];
++                peak = sycl::max(peak, uint16_t(pair & 0x7fff));
++                peak = sycl::max(peak, uint16_t((pair >> 16) & 0x7fff));
++            }
++        }
++        const float scale = row_scale<T>(item.get_group(), peak);
++        if (lane == 0)
++            scales[row] = scale;
++        const float reciprocal = 1.0f / scale;
++#pragma unroll
++        for (int i = 0; i < chunks; ++i) {
++            Output bytes;
++#pragma unroll
++            for (int j = 0; j < pairs; ++j) {
++                const uint32_t pair = values[i][j];
++                const auto lo = sycl::bit_cast<T>(uint16_t(pair));
++                const auto hi = sycl::bit_cast<T>(uint16_t(pair >> 16));
++                bytes[j] = quantize_nibble(lo, scale, reciprocal) | (quantize_nibble(hi, scale, reciprocal) << 4);
++            }
++            output[i * lanes + lane] = bytes;
++        }
++    });
++}
++
++template <class T>
++void project_k128_panels(sycl::queue& queue, const uint32_t* act, const uint32_t* weight, const float* act_scale,
++                  const float* weight_scale, const T* bias, T* out, int rows, int columns, int depth) {
++    constexpr int tile_size = 32;
++    const int row_tiles = (rows + tile_size - 1) / tile_size;
++    const int col_tiles = (columns + tile_size - 1) / tile_size;
++
++    constexpr int strip_tiles = 12;
++    auto enqueue = [&]<int row_group, bool use_surface>() {
++        queue.parallel_for(sycl::range<2>(row_tiles, col_tiles), [=](sycl::id<2> tile) SYCL_ESIMD_KERNEL {
++#pragma clang fp reassociate(off) contract(off)
++            int row_tile = int(tile[0]), col_tile = int(tile[1]);
++            if constexpr (use_surface) {
++                // Keep a strip of packed weights live across adjacent groups of rows.
++                const int linear = row_tile * col_tiles + col_tile;
++                const int strip = linear / (row_tiles * strip_tiles) * strip_tiles;
++                const int width = col_tiles - strip < strip_tiles ? col_tiles - strip : strip_tiles;
++                const int offset = linear - strip * row_tiles;
++                const int group = offset / (row_group * width) * row_group;
++                const int height = row_tiles - group < row_group ? row_tiles - group : row_group;
++                const int local = offset - group * width;
++                row_tile = group + local % height;
++                col_tile = strip + local / height;
++            }
++            const int row = row_tile * tile_size, col = col_tile * tile_size;
++
++            simd<int, 128> accum[4][2];
++#pragma unroll
++            for (int i = 0; i < 4; ++i) {
++#pragma unroll
++                for (int j = 0; j < 2; ++j)
++                    accum[i][j] = 0;
++            }
++
++            // A dword holds eight INT4 values. A 2D message loads two adjacent K64
++            // blocks for 16 rows. Out-of-surface reads zero-fill partial M, N and K tiles.
++            const int pitch = depth / 2 - 1;
++#pragma unroll 1
++            for (int kt = 0; kt < depth / 64; kt += 2) {
++                simd<uint32_t, 256> weights[2];
++#pragma unroll
++                for (int part = 0; part < 2; ++part) {
++#pragma unroll
++                    for (int j = 0; j < 2; ++j)
++                        weights[j].template select<128, 1>(part * 128) =
++                            mem::lsc_load_2d<uint32_t, 8, 16, 1, true>(
++                                weight, pitch, columns - 1, pitch, (kt + part) * 8, col + j * 16);
++                }
++#pragma unroll
++                for (int pair = 0; pair < 2; ++pair) {
++                    auto activations = mem::lsc_load_2d<uint32_t, 8, 16, 2>(
++                        act, pitch, rows - 1, pitch, kt * 8, row + pair * 16);
++#pragma unroll
++                    for (int part = 0; part < 2; ++part) {
++#pragma unroll
++                        for (int half = 0; half < 2; ++half) {
++                            simd<uint32_t, 64> a = activations.template select<64, 1>((part * 2 + half) * 64);
++                            const int i = pair * 2 + half;
++#pragma unroll
++                            for (int j = 0; j < 2; ++j) {
++                                simd<uint32_t, 128> w = weights[j].template select<128, 1>(part * 128);
++                                accum[i][j] = es::xmx::dpas<8, 8, int, int, uint32_t, uint32_t,
++                                                            Precision::s4, Precision::s4>(accum[i][j], w, a);
++                            }
++                        }
++                    }
++                }
++            }
++
++            simd<float, tile_size> scales = 0;
++            if (row + tile_size <= rows)
++                scales.copy_from(act_scale + row);
++            else {
++#pragma unroll
++                for (int r = 0; r < tile_size; ++r)
++                    if (row + r < rows)
++                        scales[r] = act_scale[row + r];
++            }
++#pragma unroll
++            for (int j = 0; j < 2; ++j) {
++                const int n = col + j * 16;
++                if (n >= columns)
++                    continue;
++                simd<float, 16> ws;
++                ws.copy_from(weight_scale + n);
++                simd<T, 16> bias_values = 0;
++                if (bias)
++                    bias_values.copy_from(bias + n);
++#pragma unroll
++                for (int i = 0; i < 4; ++i) {
++                    simd<T, 128> result;
++#pragma unroll
++                    for (int r = 0; r < 8; ++r) {
++                        simd<float, 16> raw = accum[i][j].template select<16, 1>(r * 16);
++                        // Round to the activation dtype before bias, as in Kitchen.
++                        simd<float, 16> scaled(raw.data() * float(scales[i * 8 + r]));
++                        simd<T, 16> values = simd<float, 16>(scaled.data() * ws.data());
++                        if (bias)
++                            values = simd<float, 16>(values) + simd<float, 16>(bias_values);
++                        if constexpr (use_surface)
++                            result.template select<16, 1>(r * 16) = values;
++                        else if (row + i * 8 + r < rows)
++                            values.copy_to(out + int64_t(row + i * 8 + r) * columns + n);
++                    }
++                    if constexpr (use_surface)
++                        mem::lsc_store_2d<uint16_t, 16, 8>(reinterpret_cast<uint16_t*>(out), columns * 2 - 1,
++                            rows - 1, columns * 2 - 1, n, row + i * 8, result.template bit_cast_view<uint16_t>().read());
++                }
++            }
++        });
++    };
++    // The fast path uses a 32-bit tile index and a 24-bit output byte pitch.
++    if (int64_t(row_tiles) * col_tiles > INT32_MAX || columns > (1 << 23))
++        enqueue.template operator()<1, false>();
++    else if (columns > depth)
++        enqueue.template operator()<4, true>();
++    else
++        enqueue.template operator()<3, true>();
++}
++
++bool supports_input(const at::Tensor& x) {
++    return x.is_xpu() && x.dim() == 2 && x.is_contiguous() &&
++           (x.scalar_type() == at::kBFloat16 || x.scalar_type() == at::kHalf) &&
++           x.size(0) > 0 && x.size(0) <= (1 << 24) && x.size(1) > 0 &&
++           x.size(1) % 64 == 0 && x.size(1) / 2 <= (1 << 24);
++}
++
++bool supports_weight(const at::Tensor& w, const at::Tensor& ws, const std::optional<at::Tensor>& bias,
++                     at::Device device, at::ScalarType dtype, int64_t packed_depth) {
++    // 2D surface height and byte pitch use 24 bits. Output accesses are 16 columns wide.
++    return w.device() == device && w.dim() == 2 && w.scalar_type() == at::kChar && w.is_contiguous() &&
++           w.size(1) == packed_depth && w.size(0) > 0 && w.size(0) <= (1 << 24) && w.size(0) % 16 == 0 &&
++           reinterpret_cast<uintptr_t>(w.const_data_ptr()) % 64 == 0 &&
++           ws.device() == device && ws.scalar_type() == at::kFloat && ws.is_contiguous() && ws.numel() == w.size(0) &&
++           (!bias || (bias->device() == device && bias->scalar_type() == dtype &&
++                      bias->numel() == w.size(0) && bias->is_contiguous()));
++}
++
++template <class T>
++at::Tensor project(sycl::queue& queue, const at::Tensor& x, const at::Tensor& w,
++                   const at::Tensor& ws, const std::optional<at::Tensor>& bias) {
++    const int rows = x.size(0), depth = x.size(1);
++    auto packed = at::empty({rows, depth / 2}, x.options().dtype(at::kByte));
++    auto scales = at::empty({rows}, x.options().dtype(at::kFloat));
++    const auto* input = static_cast<const T*>(x.const_data_ptr());
++    auto* bytes = packed.data_ptr<uint8_t>();
++    auto* scale = scales.data_ptr<float>();
++    const bool aligned = reinterpret_cast<uintptr_t>(input) % 16 == 0;
++    if (aligned && depth == 3072)
++        pack_rows_cached<T, 3072>(queue, input, bytes, scale, rows);
++    else if (aligned && depth == 8192)
++        pack_rows_cached<T, 8192>(queue, input, bytes, scale, rows);
++    else
++        pack_rows(queue, input, bytes, scale, rows, depth);
++    auto out = at::empty({rows, w.size(0)}, x.options());
++    project_k128_panels(queue, static_cast<const uint32_t*>(packed.const_data_ptr()),
++            static_cast<const uint32_t*>(w.const_data_ptr()), scale, ws.const_data_ptr<float>(),
++            bias ? static_cast<const T*>(bias->const_data_ptr()) : nullptr,
++            static_cast<T*>(out.data_ptr()), rows, w.size(0), depth);
++    return out;
++}
++} // namespace
++
++bool supports_convrot_w4a4_dpas(const at::Device& device) {
++    if (!device.is_xpu())
++        return false;
++    namespace syclex = sycl::ext::oneapi::experimental;
++    const auto index = device.has_index() ? device.index() : c10::xpu::current_device();
++    const auto arch = c10::xpu::get_raw_device(index).get_info<syclex::info::device::architecture>();
++    // The BMG core wheel targets Battlemage, independent of the board's PCI ID.
++    return arch == syclex::architecture::intel_gpu_bmg_g21 || arch == syclex::architecture::intel_gpu_bmg_g31;
++}
++
++std::optional<at::Tensor> try_convrot_w4a4_dpas(const at::Tensor& x, const at::Tensor& w,
++                                                const at::Tensor& ws, const std::optional<at::Tensor>& bias) {
++    if (!supports_input(x) || !supports_weight(w, ws, bias, x.device(), x.scalar_type(), x.size(1) / 2))
++        return std::nullopt;
++    if (!supports_convrot_w4a4_dpas(x.device()))
++        return std::nullopt;
++    auto& queue = c10::xpu::getCurrentXPUStream(x.get_device()).queue();
++    if (x.scalar_type() == at::kHalf)
++        return project<sycl::half>(queue, x, w, ws, bias);
++    return project<BFloat16>(queue, x, w, ws, bias);
++}
++} // namespace omni_xpu::kitchen
++#endif
+diff -ruN -x __pycache__ -x *.pyc -x build -x *.egg-info -x *.orig -x *.rej -x *.pre-* -x *.bak* -x *.so -x .git -x dist -x .pytest_cache a/omni_xpu_kernel/omni_xpu_kernel/csrc/kitchen_convrot_w4a4.h b/omni_xpu_kernel/omni_xpu_kernel/csrc/kitchen_convrot_w4a4.h
+--- a/omni_xpu_kernel/omni_xpu_kernel/csrc/kitchen_convrot_w4a4.h	1970-01-01 10:00:00
++++ b/omni_xpu_kernel/omni_xpu_kernel/csrc/kitchen_convrot_w4a4.h	2026-12-18 15:53:03
+@@ -0,0 +1,12 @@
++#pragma once
++
++#include <ATen/ATen.h>
++#include <optional>
++
++namespace omni_xpu::kitchen {
++
++bool supports_convrot_w4a4_dpas(const at::Device& device);
++std::optional<at::Tensor> try_convrot_w4a4_dpas(const at::Tensor& x, const at::Tensor& w,
++                                                const at::Tensor& ws, const std::optional<at::Tensor>& bias);
++
++} // namespace omni_xpu::kitchen
+diff -ruN -x __pycache__ -x *.pyc -x build -x *.egg-info -x *.orig -x *.rej -x *.pre-* -x *.bak* -x *.so -x .git -x dist -x .pytest_cache a/omni_xpu_kernel/omni_xpu_kernel/csrc/kitchen_na3d.cpp b/omni_xpu_kernel/omni_xpu_kernel/csrc/kitchen_na3d.cpp
+--- a/omni_xpu_kernel/omni_xpu_kernel/csrc/kitchen_na3d.cpp	1970-01-01 10:00:00
++++ b/omni_xpu_kernel/omni_xpu_kernel/csrc/kitchen_na3d.cpp	2026-12-18 15:53:03
+@@ -0,0 +1,203 @@
++#if defined(OMNI_XPU_ARCH_BMG)
++#include <algorithm>
++#include <array>
++#include <limits>
++#include "device_utils.h"
++#include <ATen/ATen.h>
++#include <c10/xpu/XPUStream.h>
++#include <sycl/sycl.hpp>
++#include <sycl/ext/intel/esimd.hpp>
++#include <sycl/ext/intel/esimd/xmx/dpas.hpp>
++#include <sycl/ext/intel/experimental/esimd/memory.hpp>
++
++namespace omni_xpu::kitchen {
++namespace {
++namespace es = sycl::ext::intel::esimd;
++namespace mem = sycl::ext::intel::experimental::esimd;
++using bf16 = sycl::ext::oneapi::bfloat16;
++using es::simd;
++
++// Non-causal windows shift inward at the edge. Causal windows end at the query.
++ESIMD_INLINE int window_start(int index, int length, int kernel, bool causal) {
++    return causal ? std::max(0, index - (kernel - 1))
++                  : std::clamp(index - kernel / 2, 0, length - kernel);
++}
++
++ESIMD_INLINE int window_end(int index, int start, int kernel, bool causal) {
++    return causal ? index + 1 : start + kernel;
++}
++
++template<bool SingleBlockSquare> class BmgNeighborhoodAttention;
++
++template<bool SingleBlockSquare>
++void launch_na3d(sycl::queue& queue, const bf16* query, const bf16* key,
++                 const bf16* value, bf16* output, int batch, int frames,
++                 int height, int width, int heads, int time_window, int height_window, int width_window,
++                 bool causal_t, bool causal_h, bool causal_w, float scale) {
++    constexpr int dim = 64, rows = 8, keys = 16;
++    const int tw = (width + 3) / 4, tt = (frames + 1) / 2;
++    const size_t jobs = size_t(batch) * tt * height * tw * heads;
++    queue.parallel_for<BmgNeighborhoodAttention<SingleBlockSquare>>(sycl::range<1>(jobs),
++        [=](sycl::id<1> idx) SYCL_ESIMD_KERNEL {
++        size_t job = idx[0];
++        const int head = job % heads;
++        job /= heads;
++        const int x0 = (job % tw) * 4;
++        job /= tw;
++        const int y = job % height;
++        job /= height;
++        const int t0 = (job % tt) * 2;
++        const int b = job / tt;
++        const size_t token_stride = size_t(heads) * dim;
++        const size_t plane_stride = size_t(width) * token_stride;
++        const size_t frame_stride = size_t(height) * plane_stride;
++        const size_t base = size_t(b) * frames * frame_stride + head * dim;
++
++        // Each XMX instruction processes eight queries from two frames and
++        // four columns. All rows share K/V block loads for the union window.
++        simd<bf16, rows * 16> q[4];
++        simd<float, rows * keys> acc[4];
++        simd<float, rows> maximum(-3.402823466e38f), denom(0.0f);
++        simd<int, keys> lanes(0, 1);
++        const int kt = std::min(frames, time_window);
++        const int kh = std::min(height, height_window);
++        const int kw = std::min(width, SingleBlockSquare ? height_window : width_window);
++        const bool ct = !SingleBlockSquare && causal_t;
++        const bool ch = !SingleBlockSquare && causal_h;
++        const bool cw = !SingleBlockSquare && causal_w;
++        const int t_first = window_start(t0, frames, kt, ct);
++        const int last_t = std::min(t0 + 1, frames - 1);
++        const int t_end = window_end(last_t, window_start(last_t, frames, kt, ct), kt, ct);
++        const int y_first = window_start(y, height, kh, ch);
++        const int y_end = window_end(y, y_first, kh, ch);
++        const int x_first = window_start(x0, width, kw, cw);
++        const int last_x = std::min(x0 + 3, width - 1);
++        const int x_end = window_end(last_x, window_start(last_x, width, kw, cw), kw, cw);
++#pragma unroll
++        for (int i = 0; i < 4; ++i) acc[i] = 0.0f;
++#pragma unroll
++        for (int r = 0; r < rows; ++r) {
++            const int t = std::min(t0 + r / 4, frames - 1);
++            const int x = std::min(x0 + r % 4, width - 1);
++            simd<bf16, dim> row(query + base + t * frame_stride + y * plane_stride + x * token_stride);
++            // The eager reference materializes the scaled query in BF16.
++            if (scale != 1.0f) {
++                simd<float, dim> scaled = row;
++                row = scaled * scale;
++            }
++#pragma unroll
++            for (int c = 0; c < 4; ++c)
++                q[c].template select<16,1>(r * 16) = row.template select<16,1>(c * 16);
++        }
++        for (int t = t_first; t < t_end; ++t) {
++            for (int h = y_first; h < y_end; ++h) {
++                const size_t plane = base + t * frame_stride + h * plane_stride;
++                // Four consecutive queries span at most kw + 3 keys. For wider
++                // windows the same online softmax must cover every K/V block.
++                for (int block_x = x_first; ; block_x += keys) {
++                    simd<float, rows * keys> scores(0.0f);
++#pragma unroll
++                    for (int c = 0; c < 4; ++c) {
++                        auto bits = mem::lsc_load_2d<uint32_t, 8, 16, 1, true>(
++                            reinterpret_cast<const uint32_t*>(key + plane), dim * 2 - 1,
++                            width - 1, heads * dim * 2 - 1, c * 8, block_x);
++                        simd<bf16, 256> k = bits.template bit_cast_view<bf16>();
++                        scores = es::xmx::dpas<8, rows, float>(scores, k, q[c]);
++                    }
++                    simd<bf16, rows * keys> prob;
++#pragma unroll
++                    for (int r = 0; r < rows; ++r) {
++                        const int x = std::min(x0 + r % 4, width - 1);
++                        const int tr = std::min(t0 + r / 4, frames - 1);
++                        const int left = window_start(x, width, kw, cw);
++                        const int first = window_start(tr, frames, kt, ct);
++                        auto visible = (lanes + block_x >= left)
++                                     & (lanes + block_x < window_end(x, left, kw, cw));
++                        if (t < first || t >= window_end(tr, first, kt, ct)) visible = 0;
++                        simd<float, keys> s = scores.template select<keys,1>(r * keys);
++                        s.merge(-3.402823466e38f, !visible);
++                        const float m = std::max(float(maximum[r]), es::hmax<float>(s));
++                        const float alpha = es::exp(float(maximum[r]) - m);
++                        simd<float, keys> p = es::exp(s - m);
++                        p.merge(0.0f, !visible);
++                        maximum[r] = m;
++                        denom[r] = denom[r] * alpha + es::reduce<float>(p, std::plus<>());
++                        prob.template select<keys,1>(r * keys) = p;
++#pragma unroll
++                        for (int c = 0; c < 4; ++c)
++                            acc[c].template select<keys,1>(r * keys) *= alpha;
++                    }
++#pragma unroll
++                    for (int c = 0; c < 4; ++c) {
++                        auto bits = mem::lsc_load_2d<uint16_t, 16, 16, 1, false, true>(
++                            reinterpret_cast<const uint16_t*>(value + plane), dim * 2 - 1,
++                            width - 1, heads * dim * 2 - 1, c * 16, block_x);
++                        simd<bf16, 256> v = bits.template bit_cast_view<bf16>();
++                        acc[c] = es::xmx::dpas<8, rows, float>(acc[c], v, prob);
++                    }
++                    if constexpr (SingleBlockSquare) break;
++                    if (block_x + keys >= x_end) break;
++                }
++            }
++        }
++#pragma unroll
++        for (int r = 0; r < rows; ++r) {
++            int t = t0 + r / 4, x = x0 + r % 4;
++            if (t < frames && x < width) {
++                simd<bf16, dim> out;
++#pragma unroll
++                for (int c = 0; c < 4; ++c)
++                    out.template select<16,1>(c * 16) =
++                        acc[c].template select<16,1>(r * 16) / float(denom[r]);
++                out.copy_to(output + base + t * frame_stride + y * plane_stride + x * token_stride);
++            }
++        }
++    });
++}
++} // namespace
++
++at::Tensor na3d_windowed(const at::Tensor& q, const at::Tensor& k, const at::Tensor& v,
++                         std::array<int64_t, 3> kernel_size, std::array<bool, 3> is_causal,
++                         double scale) {
++    TORCH_CHECK(q.is_xpu() && q.device() == k.device() && q.device() == v.device(),
++                "na3d expects Q/K/V on the same XPU");
++    TORCH_CHECK(q.dim() == 6 && q.size(5) == 64 && q.sizes() == k.sizes() &&
++                q.sizes() == v.sizes(), "na3d expects matching [B,T,H,W,heads,64] tensors");
++    for (const auto* input : {&q, &k, &v}) {
++        TORCH_CHECK(input->is_contiguous() && input->scalar_type() == at::kBFloat16 &&
++                    reinterpret_cast<uintptr_t>(input->data_ptr()) % 64 == 0,
++                    "na3d requires contiguous, 64-byte-aligned BF16 tensors");
++    }
++    for (auto size : kernel_size) TORCH_CHECK(size > 0, "na3d window sizes must be positive");
++    // 2D block loads use a 24-bit surface height and byte pitch. The
++    // remaining coordinates and tile origins are signed 32-bit values.
++    TORCH_CHECK(q.size(3) <= (1 << 24) && q.size(4) <= (1 << 17) &&
++                q.size(0) < INT32_MAX && q.size(1) < INT32_MAX && q.size(2) < INT32_MAX,
++                "na3d dimensions exceed the native address range");
++    auto& queue = c10::xpu::getCurrentXPUStream(q.get_device()).queue();
++    TORCH_CHECK(device::get_device_id(queue) == device::kArcProB70,
++                "na3d requires an Arc Pro B70");
++    auto out = at::empty_like(q);
++    if (q.numel() == 0) return out;
++    // Keep the shared square extent in the narrow kernel. Both axes clip it
++    // on the device; rectangular, causal and wide unions use the general loop.
++    const int kt = std::min<int64_t>(INT32_MAX, kernel_size[0]);
++    const int kh = std::min<int64_t>(INT32_MAX, kernel_size[1]);
++    const int kw = std::min<int64_t>(INT32_MAX, kernel_size[2]);
++    const bool single_block = kh == kw && std::min<int64_t>(q.size(3), kw) <= 13 &&
++                              !is_causal[0] && !is_causal[1] && !is_causal[2];
++    auto launch = single_block ? launch_na3d<true> : launch_na3d<false>;
++    launch(queue, static_cast<const bf16*>(q.data_ptr()), static_cast<const bf16*>(k.data_ptr()),
++           static_cast<const bf16*>(v.data_ptr()), static_cast<bf16*>(out.data_ptr()),
++           q.size(0), q.size(1), q.size(2), q.size(3), q.size(4), kt, kh, kw,
++           is_causal[0], is_causal[1], is_causal[2], static_cast<float>(scale));
++    return out;
++}
++
++at::Tensor na3d(const at::Tensor& q, const at::Tensor& k, const at::Tensor& v,
++                int64_t time_window, int64_t spatial_window, double scale) {
++    return na3d_windowed(q, k, v, {time_window, spatial_window, spatial_window},
++                         {false, false, false}, scale);
++}
++} // namespace omni_xpu::kitchen
++#endif
+diff -ruN -x __pycache__ -x *.pyc -x build -x *.egg-info -x *.orig -x *.rej -x *.pre-* -x *.bak* -x *.so -x .git -x dist -x .pytest_cache a/omni_xpu_kernel/omni_xpu_kernel/csrc/kitchen_rms_rope_sycl.cpp b/omni_xpu_kernel/omni_xpu_kernel/csrc/kitchen_rms_rope_sycl.cpp
+--- a/omni_xpu_kernel/omni_xpu_kernel/csrc/kitchen_rms_rope_sycl.cpp	2026-11-16 13:54:45
++++ b/omni_xpu_kernel/omni_xpu_kernel/csrc/kitchen_rms_rope_sycl.cpp	2026-12-18 15:53:03
+@@ -8,6 +8,7 @@
+ #include <algorithm>
  #include <cstdint>
+ #include <type_traits>
 +#include <cstdlib>
  
- #include "utils.h"
- 
-@@ -269,6 +270,106 @@
-     utils::submit_kernel(
-         cgf, q.device(), "kitchen_rms_rope_h3_cached_input_bmg");
+ #include "device_utils.h"
+ #include "kernel_tuning_overrides.h"
+@@ -481,6 +482,106 @@
+     return selection.physical_sku == device::BmgSku::b580 &&
+         !selection.forced;
  }
 +
 +// Sub-group-per-row variant (2026-09-06). Lane l of a 16-lane sub-group owns
@@ -905,30 +1506,22 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
 +}
  #endif
  
- template <typename InputT, typename FreqT, bool SplitHalf, bool Pair>
-@@ -521,9 +622,15 @@
-     if (is_minimax_h3_rms_rope_contract(
-             q, k, freqs_cis, q_scale, k_scale, rot_dim,
+ bool use_qwen_d128_rms_rope(
+@@ -936,6 +1037,10 @@
              split_half, inplace)) {
--        launch_minimax_h3_rms_rope(
--            q, k, freqs_cis, q_scale, k_scale,
--            static_cast<float>(epsilon));
-+        if (use_h3_rms_rope_subgroup()) {
+         if (use_b580_h3_rms_rope(q)) {
+             launch_minimax_h3_rms_rope_b580(
++                q, k, freqs_cis, q_scale, k_scale,
++                static_cast<float>(epsilon));
++        } else if (use_h3_rms_rope_subgroup()) {
 +            launch_minimax_h3_rms_rope_sg(
-+                q, k, freqs_cis, q_scale, k_scale,
-+                static_cast<float>(epsilon));
-+        } else {
-+            launch_minimax_h3_rms_rope(
-+                q, k, freqs_cis, q_scale, k_scale,
-+                static_cast<float>(epsilon));
-+        }
-         return {q_out, k_out};
-     }
- #endif
-diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.rej' -x '*.pre-*' -x '*.bak*' -x '*.so' -x .git -x dist -x .pytest_cache a/omni_xpu_kernel/omni_xpu_kernel/csrc/norm.cpp b/omni_xpu_kernel/omni_xpu_kernel/csrc/norm.cpp
---- a/omni_xpu_kernel/omni_xpu_kernel/csrc/norm.cpp	2026-08-04 05:55:23.000000000 +0000
-+++ b/omni_xpu_kernel/omni_xpu_kernel/csrc/norm.cpp	2026-09-06 13:11:21.866863311 +0000
-@@ -1177,5 +1177,163 @@
+                 q, k, freqs_cis, q_scale, k_scale,
+                 static_cast<float>(epsilon));
+         } else {
+diff -ruN -x __pycache__ -x *.pyc -x build -x *.egg-info -x *.orig -x *.rej -x *.pre-* -x *.bak* -x *.so -x .git -x dist -x .pytest_cache a/omni_xpu_kernel/omni_xpu_kernel/csrc/norm.cpp b/omni_xpu_kernel/omni_xpu_kernel/csrc/norm.cpp
+--- a/omni_xpu_kernel/omni_xpu_kernel/csrc/norm.cpp	2026-11-16 13:54:45
++++ b/omni_xpu_kernel/omni_xpu_kernel/csrc/norm.cpp	2026-12-18 15:53:03
+@@ -1495,5 +1495,163 @@
      return output;
  }
  
@@ -1092,62 +1685,72 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
 +
  }  // namespace norm
  }  // namespace omni_xpu
-diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.rej' -x '*.pre-*' -x '*.bak*' -x '*.so' -x .git -x dist -x .pytest_cache a/omni_xpu_kernel/omni_xpu_kernel/csrc/onednn_int8.cpp b/omni_xpu_kernel/omni_xpu_kernel/csrc/onednn_int8.cpp
---- a/omni_xpu_kernel/omni_xpu_kernel/csrc/onednn_int8.cpp	2026-08-07 00:52:57.000000000 +0000
-+++ b/omni_xpu_kernel/omni_xpu_kernel/csrc/onednn_int8.cpp	2026-09-06 13:05:23.071071514 +0000
-@@ -141,6 +141,8 @@
-     dnnl::matmul primitive;
+diff -ruN -x __pycache__ -x *.pyc -x build -x *.egg-info -x *.orig -x *.rej -x *.pre-* -x *.bak* -x *.so -x .git -x dist -x .pytest_cache a/omni_xpu_kernel/omni_xpu_kernel/csrc/onednn_int8.cpp b/omni_xpu_kernel/omni_xpu_kernel/csrc/onednn_int8.cpp
+--- a/omni_xpu_kernel/omni_xpu_kernel/csrc/onednn_int8.cpp	2026-11-16 13:54:45
++++ b/omni_xpu_kernel/omni_xpu_kernel/csrc/onednn_int8.cpp	2026-12-18 15:53:03
+@@ -236,6 +236,8 @@
      bool has_bias;
+     bool has_residual;
      bool w_scale_is_scalar;
 +    int postop = 0;  // 0 none, 1 swish, 2 binary_mul(binary_md)
 +    dnnl::memory::desc binary_md;
  };
  
  struct Int8PairState {
-@@ -162,13 +164,15 @@
-     int64_t n;
+@@ -258,6 +260,7 @@
      bool has_bias;
+     bool has_residual;
      bool w_scale_is_scalar;
 +    int postop;
  
      bool operator==(const Int8ScaledCacheKey& other) const {
          return device_index == other.device_index
-             && out_dtype == other.out_dtype
+@@ -265,7 +268,8 @@
              && m == other.m && k == other.k && n == other.n
              && has_bias == other.has_bias
+             && has_residual == other.has_residual
 -            && w_scale_is_scalar == other.w_scale_is_scalar;
 +            && w_scale_is_scalar == other.w_scale_is_scalar
 +            && postop == other.postop;
      }
  };
  
-@@ -185,6 +189,7 @@
-         combine(std::hash<int64_t>{}(key.n));
+@@ -283,6 +287,7 @@
          combine(std::hash<bool>{}(key.has_bias));
+         combine(std::hash<bool>{}(key.has_residual));
          combine(std::hash<bool>{}(key.w_scale_is_scalar));
 +        combine(std::hash<int>{}(key.postop));
          return seed;
      }
  };
-@@ -234,9 +239,10 @@
-     bool has_bias,
+@@ -333,11 +338,12 @@
+     bool has_residual,
      bool w_scale_is_scalar,
      const torch::Device& device,
 -    const sycl::queue& queue
 +    const sycl::queue& queue,
 +    int postop = 0
  ) {
--    Int8ScaledCacheKey key{device.index(), out_dtype_code, m, k, n, has_bias, w_scale_is_scalar};
-+    Int8ScaledCacheKey key{device.index(), out_dtype_code, m, k, n, has_bias, w_scale_is_scalar, postop};
+     Int8ScaledCacheKey key{
+         device.index(), out_dtype_code, m, k, n,
+-        has_bias, has_residual, w_scale_is_scalar};
++        has_bias, has_residual, w_scale_is_scalar, postop};
  
      auto& cache = int8_scaled_cache();
      auto& counters = int8_cache_counters();
-@@ -293,6 +299,17 @@
+@@ -401,6 +407,7 @@
          attr.set_scales(DNNL_ARG_WEIGHTS, (1 << 1), {}, DT::f32);
      }
      attr.set_fpmath_mode(dnnl::fpmath_mode::any, true);
 +    state->postop = postop;
-+    if (postop == 1) {
+     if (has_residual) {
+         dnnl::post_ops post_ops;
+         post_ops.append_binary(
+@@ -408,6 +415,15 @@
+         post_ops.append_binary(
+             dnnl::algorithm::binary_add, state->residual_md);
+         attr.set_post_ops(post_ops);
++    } else if (postop == 1) {
 +        dnnl::post_ops po;
 +        po.append_eltwise(dnnl::algorithm::eltwise_swish, 1.0f, 0.0f);  // SiLU
 +        attr.set_post_ops(po);
@@ -1156,35 +1759,52 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
 +        dnnl::post_ops po;
 +        po.append_binary(dnnl::algorithm::binary_mul, state->binary_md);
 +        attr.set_post_ops(po);
-+    }
+     }
  
      dnnl::matmul::primitive_desc pd = has_bias
-         ? dnnl::matmul::primitive_desc(engine, state->src_md, state->wei_md, state->bias_md, state->dst_md, attr)
-@@ -516,7 +533,9 @@
-     torch::Tensor weight_scale,
-     std::optional<torch::Tensor> bias,
+@@ -651,7 +667,9 @@
      int64_t out_dtype_code,
--    std::optional<torch::Tensor> output_opt
-+    std::optional<torch::Tensor> output_opt,
+     std::optional<torch::Tensor> output_opt,
+     std::optional<torch::Tensor> residual = std::nullopt,
+-    std::optional<torch::Tensor> residual_scale = std::nullopt
++    std::optional<torch::Tensor> residual_scale = std::nullopt,
 +    int postop = 0,
 +    std::optional<torch::Tensor> binary = std::nullopt
  ) {
      TORCH_CHECK(x_int8.dim() >= 1,
          "x_int8 must have at least one dimension");
-@@ -601,7 +620,7 @@
+@@ -707,6 +725,8 @@
+     TORCH_CHECK(residual.has_value() == residual_scale.has_value(),
+         "residual and residual_scale must be supplied together");
+     const bool has_residual = residual.has_value();
++    TORCH_CHECK(!(has_residual && postop != 0),
++        "residual and postop cannot be combined");
+     if (has_residual) {
+         TORCH_CHECK(residual->device() == x_int8.device() &&
+                     residual->scalar_type() == out_dtype &&
+@@ -752,7 +772,7 @@
+ #if defined(OMNI_XPU_ARCH_BMG)
+     // AR/CFG has two activation rows. A subgroup shares each weight row while
+     // accumulating both outputs, then applies scales and bias in this launch.
+-    if (m == 2 && k % 16 == 0 && k <= 65536) {
++    if (postop == 0 && m == 2 && k % 16 == 0 && k <= 65536) {
+         if (!output_opt.has_value()) {
+             output = torch::empty(
+                 {m, n},
+@@ -785,7 +805,7 @@
      sycl::queue& queue = omni_xpu::utils::get_queue(x_int8.device());
      auto state = get_or_create_int8_scaled_primitive(
-         m, k, n, static_cast<int>(out_dtype_code), has_bias,
+         m, k, n, static_cast<int>(out_dtype_code), has_bias, has_residual,
 -        w_scale_is_scalar, x_int8.device(), queue);
 +        w_scale_is_scalar, x_int8.device(), queue, postop);
      if (!output_opt.has_value()) {
          // Preserve the established allocation order for every existing
          // caller.  Only the explicit out variant supplies storage earlier.
-@@ -628,6 +647,15 @@
-             DNNL_ARG_BIAS,
-             dnnl::memory(state->bias_md, state->engine, bias_f32.data_ptr()));
-     }
-+    if (postop == 2) {
+@@ -821,6 +841,14 @@
+             DNNL_ARG_ATTR_MULTIPLE_POST_OP(1) | DNNL_ARG_SRC_1,
+             dnnl::memory(state->residual_md, state->engine,
+                          residual->data_ptr()));
++    } else if (postop == 2) {
 +        TORCH_CHECK(binary.has_value(), "binary_mul post-op needs a tensor");
 +        TORCH_CHECK(binary->scalar_type() == out_dtype && binary->is_contiguous() &&
 +                    binary->numel() == m * n && binary->device() == x_int8.device(),
@@ -1192,14 +1812,15 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
 +        args.emplace(
 +            DNNL_ARG_ATTR_MULTIPLE_POST_OP(0) | DNNL_ARG_SRC_1,
 +            dnnl::memory(state->binary_md, state->engine, binary->data_ptr()));
-+    }
+     }
      state->primitive.execute(stream, args);
  
-     return output.reshape(out_sizes);
-@@ -653,6 +681,21 @@
+@@ -845,6 +873,21 @@
+         bias,
+         out_dtype_code,
          std::nullopt);
- }
- 
++}
++
 +torch::Tensor int8_linear_prequantized_postop(
 +    torch::Tensor x_int8,
 +    torch::Tensor x_scale,
@@ -1212,15 +1833,13 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
 +    TORCH_CHECK(postop == 1 || postop == 2, "postop must be 1 (swish) or 2 (binary_mul)");
 +    return int8_linear_prequantized_impl(
 +        x_int8, x_scale, weight, weight_scale, std::nullopt, out_dtype_code,
-+        std::nullopt, static_cast<int>(postop), binary);
-+}
-+
++        std::nullopt, std::nullopt, std::nullopt, static_cast<int>(postop), binary);
+ }
+ 
  torch::Tensor int8_linear_prequantized_out(
-     torch::Tensor x_int8,
-     torch::Tensor x_scale,
-diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.rej' -x '*.pre-*' -x '*.bak*' -x '*.so' -x .git -x dist -x .pytest_cache a/omni_xpu_kernel/omni_xpu_kernel/cute/cute_fmha_torch.cpp b/omni_xpu_kernel/omni_xpu_kernel/cute/cute_fmha_torch.cpp
---- a/omni_xpu_kernel/omni_xpu_kernel/cute/cute_fmha_torch.cpp	2026-08-10 01:09:07.000000000 +0000
-+++ b/omni_xpu_kernel/omni_xpu_kernel/cute/cute_fmha_torch.cpp	2026-09-07 03:12:42.260984588 +0000
+diff -ruN -x __pycache__ -x *.pyc -x build -x *.egg-info -x *.orig -x *.rej -x *.pre-* -x *.bak* -x *.so -x .git -x dist -x .pytest_cache a/omni_xpu_kernel/omni_xpu_kernel/cute/cute_fmha_torch.cpp b/omni_xpu_kernel/omni_xpu_kernel/cute/cute_fmha_torch.cpp
+--- a/omni_xpu_kernel/omni_xpu_kernel/cute/cute_fmha_torch.cpp	2026-11-17 18:04:09
++++ b/omni_xpu_kernel/omni_xpu_kernel/cute/cute_fmha_torch.cpp	2026-12-18 15:53:03
 @@ -15,6 +15,10 @@
   *
   * Launch glue pattern copied from sgl-kernel-xpu src/sycl/comm/common.h.
@@ -1231,27 +1850,27 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
 +#endif
  #include <ATen/ATen.h>
  #include <c10/xpu/XPUStream.h>
- #include <torch/all.h>
-@@ -106,7 +110,10 @@
-     int SubgroupLayoutQOverride = 0,
+ #include <c10/core/DeviceGuard.h>
+@@ -111,7 +115,9 @@
      int MmaKOverride = 0,
      int VTileOverride = 0,
--    int HeadDimOverride = 0>
-+    int HeadDimOverride = 0,
+     int HeadDimOverride = 0,
+-    int KvTileOverride = 0>
 +    int KvTileOverride = 0,
 +    bool StaticHeadDim = false,   // phase-3b: Int<HeadDim> in the tensor shapes
 +    int SubgroupLayoutNOverride = 0>  // phase-8: subgroups along KV
  struct D128TileKernel {
    using PlatformConfig = cute_fmha_config::ActiveConfig;
    static constexpr int QTile =
-@@ -126,18 +133,28 @@
+@@ -131,19 +137,28 @@
    // <TileQ, TileV, KVtile> — so ShapePV's K-dim (3rd) MUST equal 64, not 32.
    // TileV=32 -> VTiles = 128/32 = 4. (My earlier <256,32,32> broke the QK->PV
    // K-dim match and tripped the gemm.hpp static_assert.)
 -  static constexpr int KvTile = 64;
 +  static constexpr int KvTileDefault = 64;
  #else
--  static constexpr int KvTile = PlatformConfig::KV_TILE;
+-  static constexpr int KvTile =
+-      KvTileOverride > 0 ? KvTileOverride : PlatformConfig::KV_TILE;
 +  static constexpr int KvTileDefault = PlatformConfig::KV_TILE;
  #endif
 +  // Per-route override (B70: KV64 loses 8% on the DiT d128 route but wins 18%
@@ -1276,7 +1895,7 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
  #ifdef CUTE_FMHA_STAGES
    static constexpr int PipelineStages = CUTE_FMHA_STAGES;
  #else
-@@ -145,7 +162,11 @@
+@@ -151,7 +166,11 @@
        PipelineStagesOverride > 0 ? PipelineStagesOverride
                                   : PlatformConfig::PIPELINE_STAGES;
  #endif
@@ -1288,7 +1907,7 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
  
    using ElementQ = Element;
    using ElementK = Element;
-@@ -153,7 +174,14 @@
+@@ -159,7 +178,14 @@
    using ElementO = Element;   // output dtype == input dtype (fp16/bf16)
  
    using StrideQ = Stride<int, _1, int, int>;
@@ -1303,7 +1922,7 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
    using StrideV = Stride<_1, int, int, int>;
    using StrideO = Stride<int, _1, int, int>;
  
-@@ -172,14 +200,19 @@
+@@ -178,14 +204,19 @@
    static auto make_dummy(Element v, StrideQ s) {
      return make_tensor(make_gmem_ptr(&v), make_layout(repeat<rank_v<StrideQ>>(1), s));
    }
@@ -1327,24 +1946,22 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
    using TensorK_cache = TensorK;
    using TensorV_cache = TensorV;
  
-@@ -206,7 +239,10 @@
-     int SubgroupLayoutQOverride = 0,
+@@ -213,7 +244,9 @@
      int MmaKOverride = 0,
      int VTileOverride = 0,
--    int HeadDimOverride = 0>
-+    int HeadDimOverride = 0,
+     int HeadDimOverride = 0,
+-    int KvTileOverride = 0>
 +    int KvTileOverride = 0,
 +    bool StaticHeadDim = false,
 +    int SubgroupLayoutNOverride = 0>
  void run_d128_tile(
      const void* q_ptr, const void* k_ptr, const void* v_ptr, void* o_ptr,
      int B, int H, int Lq, int Lkv, int D, float scale,
-@@ -223,14 +259,23 @@
-       SubgroupLayoutQOverride,
+@@ -231,14 +264,22 @@
        MmaKOverride,
        VTileOverride,
--      HeadDimOverride>;
-+      HeadDimOverride,
+       HeadDimOverride,
+-      KvTileOverride>;
 +      KvTileOverride,
 +      StaticHeadDim,
 +      SubgroupLayoutNOverride>;
@@ -1365,19 +1982,19 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
  
    PS shape;
    shape.batch = B;
-@@ -268,11 +313,19 @@
+@@ -276,11 +317,19 @@
            checked_int(q_stride_seq, "Q sequence stride"), _1{},
            checked_int(q_stride_head, "Q head stride"),
            checked_int(q_stride_batch, "Q batch stride"));
 +#if defined(CUTE_FMHA_DIAG_K_AS_V) && CUTE_FMHA_DIAG_K_AS_V
-+  typename KT::StrideK stride_K =
-+      cute::make_stride(
+   typename KT::StrideK stride_K =
+       cute::make_stride(
 +          _1{}, checked_int(k_stride_seq, "K sequence stride"),
 +          checked_int(k_stride_head, "K head stride"),
 +          checked_int(k_stride_batch, "K batch stride"));
 +#else
-   typename KT::StrideK stride_K =
-       cute::make_stride(
++  typename KT::StrideK stride_K =
++      cute::make_stride(
            checked_int(k_stride_seq, "K sequence stride"), _1{},
            checked_int(k_stride_head, "K head stride"),
            checked_int(k_stride_batch, "K batch stride"));
@@ -1385,7 +2002,7 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
    typename KT::StrideV stride_V =
        cute::make_stride(
            _1{}, checked_int(v_stride_seq, "V sequence stride"),
-@@ -299,13 +352,17 @@
+@@ -307,13 +356,17 @@
        hw_info};
  
    size_t workspace_size = K::get_workspace_size(arguments);
@@ -1407,7 +2024,7 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
    launch_on_torch_queue<K, KT::GrfSize>(kernel_params);
  }
  
-@@ -518,7 +575,33 @@
+@@ -569,7 +622,33 @@
          output.stride(2), output.stride(1), output.stride(0));
    } else if (q.scalar_type() == at::kBFloat16) {
      if (use_minimax_h3_h56_mmak16(q, k, v, B, H, Lq, Lkv, D)) {
@@ -1442,11 +2059,10 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
            q.data_ptr(), k.data_ptr(), v.data_ptr(), output.data_ptr(),
            B, H, Lq, Lkv, D, scale,
            q.stride(2), q.stride(1), q.stride(0),
-@@ -576,7 +659,21 @@
+@@ -627,6 +706,18 @@
    at::Tensor output =
        at::empty({B, L, H, D}, q.options()).permute({0, 2, 1, 3});
    const float scale = 1.0f / std::sqrt(static_cast<float>(D));
--  run_d128_tile<cutlass::half_t, 0, 0, 0, 0, 0, 64>(
 +  // -DCUTE_FMHA_VAE_QTILE=128|64 shrinks the Q tile for the short VAE tiles
 +  // (L~1797: 256-row tiles leave the last tile 2% utilised); subgroup layout
 +  // scales with it to keep 16 rows per subgroup.
@@ -1459,16 +2075,27 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
 +#ifndef CUTE_FMHA_VAE_KV
 +#define CUTE_FMHA_VAE_KV 0
 +#endif
+   // Only the measured E210/E211 S1797 contract selects KV64 by default. The
+   // physical-B580 selector exposes the same value for attributable A/B only.
+   // An unforced physical B580 retains KV32 but uses its independently validated
+@@ -692,7 +783,12 @@
+       return output;
+     }
+   }
+-  run_d128_tile<cutlass::half_t, 0, 0, 0, 0, 0, 64>(
++  // b70: BMG builds pass -DCUTE_FMHA_VAE_KV=64 -DCUTE_FMHA_VAE_STAGES=3 (setup.py), so B70 and
++  // any BMG device without a branch above take KV64 / 3 stages here, not KV32
++  // (B70 phase 1f: 16% faster on this route).
 +  run_d128_tile<cutlass::half_t, CUTE_FMHA_VAE_STAGES, CUTE_FMHA_VAE_QTILE,
 +                (CUTE_FMHA_VAE_QTILE > 0 ? CUTE_FMHA_VAE_QTILE / 16 : 0),
 +                0, 0, 64, CUTE_FMHA_VAE_KV>(
        q.data_ptr(), k.data_ptr(), v.data_ptr(), output.data_ptr(), B, H, L, L,
        D, scale, q.stride(2), q.stride(1), q.stride(0), k.stride(2),
        k.stride(1), k.stride(0), v.stride(2), v.stride(1), v.stride(0),
-diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.rej' -x '*.pre-*' -x '*.bak*' -x '*.so' -x .git -x dist -x .pytest_cache a/omni_xpu_kernel/omni_xpu_kernel/int8/__init__.py b/omni_xpu_kernel/omni_xpu_kernel/int8/__init__.py
---- a/omni_xpu_kernel/omni_xpu_kernel/int8/__init__.py	2026-08-07 00:52:57.000000000 +0000
-+++ b/omni_xpu_kernel/omni_xpu_kernel/int8/__init__.py	2026-09-06 13:51:43.810605370 +0000
-@@ -100,6 +100,38 @@
+diff -ruN -x __pycache__ -x *.pyc -x build -x *.egg-info -x *.orig -x *.rej -x *.pre-* -x *.bak* -x *.so -x .git -x dist -x .pytest_cache a/omni_xpu_kernel/omni_xpu_kernel/int8/__init__.py b/omni_xpu_kernel/omni_xpu_kernel/int8/__init__.py
+--- a/omni_xpu_kernel/omni_xpu_kernel/int8/__init__.py	2026-11-16 13:54:45
++++ b/omni_xpu_kernel/omni_xpu_kernel/int8/__init__.py	2026-12-18 15:53:03
+@@ -283,8 +283,40 @@
  _H3_FFN_DOWN_FEATURES = 5376
  _H3_ATTN_OUTPUT_INPUT_FEATURES = 7168
  _H3_ATTN_OUTPUT_FEATURES = 5376
@@ -1480,12 +2107,12 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
 +_CONVROT_FUSED_MIN_K = int(os.environ.get("OMNIXPU_CONVROT_FUSED_MIN_K", "0"))
 +# Row-split variant (0 = Intel one-row-per-work-item kernel).
 +_CONVROT_SPLIT = int(os.environ.get("OMNIXPU_CONVROT_SPLIT", "16"))
-+
-+
+ 
+ 
 +def _quantize_convrot_fused(x, native, convrot_groupsize):
 +    if _CONVROT_SPLIT > 0 and hasattr(native, "quantize_int8_convrot_fused_split"):
 +        return native.quantize_int8_convrot_fused_split(x, convrot_groupsize, _CONVROT_SPLIT)
-+    return _quantize_convrot_fused(x, native, convrot_groupsize)
++    return native.quantize_int8_convrot_fused(x, convrot_groupsize)
 +
 +
 +def _can_quantize_convrot_fused(x, native, convrot_groupsize):
@@ -1504,10 +2131,12 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
 +        # 3.41 ms vs 1.90+2.29). OMNIXPU_CONVROT_FUSED_MIN_K overrides.
 +        and x.shape[1] >= _CONVROT_FUSED_MIN_K
 +    )
- 
- 
++
++
  def _is_supported_h3_swiglu_target() -> bool:
-@@ -228,10 +260,21 @@
+     """Require the BMG package/core pair used for H3 tuning."""
+     try:
+@@ -411,10 +443,21 @@
      for start in range(0, rows, chunk_rows):
          stop = min(start + chunk_rows, rows)
          chunk = x[start:stop]
@@ -1520,33 +2149,33 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
 +            continue
          gate, up = chunk.chunk(2, dim=-1)
          activated = native.fused_silu_mul_exact_bf16(gate, up)
--        rotated = native.rotate_convrot(activated, 256)
+-        rotated = _native_rotate_convrot(native, activated, 256)
 -        x_int8, x_scale = native.quantize_int8_rowwise_fused(rotated)
 +        if _can_quantize_convrot_fused(activated, native, 256):
 +            rotated = None
 +            x_int8, x_scale = _quantize_convrot_fused(activated, native, 256)
 +        else:
-+            rotated = native.rotate_convrot(activated, 256)
++            rotated = _native_rotate_convrot(native, activated, 256)
 +            x_int8, x_scale = native.quantize_int8_rowwise_fused(rotated)
          output_chunk = output[start:stop]
          native.int8_linear_prequantized_out(
              x_int8,
-@@ -328,8 +371,12 @@
+@@ -511,8 +554,12 @@
      for start in range(0, rows, chunk_rows):
          stop = min(start + chunk_rows, rows)
          chunk = x[start:stop]
--        rotated = native.rotate_convrot(chunk, 256)
+-        rotated = _native_rotate_convrot(native, chunk, 256)
 -        x_int8, x_scale = native.quantize_int8_rowwise_fused(rotated)
 +        if _can_quantize_convrot_fused(chunk, native, 256):
 +            rotated = None
 +            x_int8, x_scale = _quantize_convrot_fused(chunk, native, 256)
 +        else:
-+            rotated = native.rotate_convrot(chunk, 256)
++            rotated = _native_rotate_convrot(native, chunk, 256)
 +            x_int8, x_scale = native.quantize_int8_rowwise_fused(rotated)
          output_chunk = output[start:stop]
          native.int8_linear_prequantized_out(
              x_int8,
-@@ -969,6 +1016,18 @@
+@@ -1235,6 +1282,24 @@
              convrot_groupsize,
              input_act,
          ):
@@ -1555,33 +2184,80 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
 +                and hasattr(native, "quantize_int8_convrot_silu_mul_split")
 +                and bias is None
 +            ):
-+                # fc2 producer fusion: SiLU*mul + rotate + quantize in one pass
++                # b70 fc2 producer fusion: SiLU*mul + rotate + quantize in one pass.
++                # Clear the cached activations like every other returning path.
++                _clear_krea2_activation_cache()
++                _clear_bmg_qkv_activation_cache()
 +                x_int8, x_scale = native.quantize_int8_convrot_silu_mul_split(
-+                    x, convrot_groupsize, _CONVROT_SPLIT
++                    swiglu_fusion_input, convrot_groupsize, _CONVROT_SPLIT
 +                )
-+                return native.int8_linear_prequantized(
++                out = native.int8_linear_prequantized(
 +                    x_int8, x_scale, weight, weight_scale, bias, dtype_code
 +                )
-             x = _apply_h3_swiglu_exact(x, native)
-         else:
-             x = _apply_input_act(x, input_act)
-@@ -1034,6 +1093,11 @@
++                if swiglu_output_shape is not None:
++                    out = out.view(*swiglu_output_shape[:-1], out.shape[-1])
++                return out
+             x = _apply_h3_swiglu_exact(swiglu_fusion_input, native)
+             if swiglu_output_shape is not None:
+                 x = x.view(swiglu_output_shape)
+@@ -1295,6 +1360,15 @@
+                 bias,
+                 dtype_code,
+             )
++        # b70: the fused rotate+quantize route below admits only 2-D input. Qwen-Image 2.1,
++        # Krea-2 and Music 3 call with (B, N, K). Flatten here, after the exact-shape 3-D
++        # routes above (Krea-2 (1, 4192, 6144), g16 3360) have had their chance, and restore
++        # the leading dims on return. Kitchen 0.2.37 did this one level up (2026-10-09:
++        # Q21 INT8 11.6 -> 10.3 s, Krea-2 7.4 -> 6.9 s); there it would hide the 3-D routes.
++        lead_shape = None
++        if x.ndim > 2 and x.is_contiguous():
++            lead_shape = x.shape[:-1]
++            x = x.reshape(-1, x.shape[-1])
+         # Rotate through the native cached Hadamard-matrix implementation.
+         if convrot:
+             if x.shape[-1] % convrot_groupsize != 0:
+@@ -1302,6 +1376,12 @@
                      f"ConvRot group size {convrot_groupsize} does not divide "
                      f"input features {x.shape[-1]}"
                  )
 +            if _can_quantize_convrot_fused(x, native, convrot_groupsize):
 +                x_int8, x_scale = _quantize_convrot_fused(x, native, convrot_groupsize)
-+                return native.int8_linear_prequantized(
++                out = native.int8_linear_prequantized(
 +                    x_int8, x_scale, weight, weight_scale, bias, dtype_code
 +                )
++                return out if lead_shape is None else out.reshape(*lead_shape, out.shape[-1])
              if hasattr(native, "rotate_convrot"):
-                 x = native.rotate_convrot(x, convrot_groupsize)
+                 x = _native_rotate_convrot(native, x, convrot_groupsize)
              else:
-diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.rej' -x '*.pre-*' -x '*.bak*' -x '*.so' -x .git -x dist -x .pytest_cache a/omni_xpu_kernel/omni_xpu_kernel/norm/__init__.py b/omni_xpu_kernel/omni_xpu_kernel/norm/__init__.py
---- a/omni_xpu_kernel/omni_xpu_kernel/norm/__init__.py	2026-08-10 01:09:07.000000000 +0000
-+++ b/omni_xpu_kernel/omni_xpu_kernel/norm/__init__.py	2026-09-06 13:11:21.869162636 +0000
-@@ -80,6 +80,11 @@
-     return _get_native().rms_norm(weight, input, eps)
+@@ -1310,7 +1390,7 @@
+                 h = _build_hadamard(convrot_groupsize, device=x.device, dtype=x.dtype)
+                 x = _rotate_activation(x, h, convrot_groupsize)
+         if _can_tile_int8_linear(x, native, weight, out_dtype):
+-            return _tile_int8_linear(
++            out = _tile_int8_linear(
+                 x,
+                 native,
+                 weight,
+@@ -1319,9 +1399,11 @@
+                 out_dtype,
+                 dtype_code,
+             )
+-        return native.int8_linear(
+-            x, weight, weight_scale, bias, dtype_code, False, convrot_groupsize
+-        )
++        else:
++            out = native.int8_linear(
++                x, weight, weight_scale, bias, dtype_code, False, convrot_groupsize
++            )
++        return out if lead_shape is None else out.reshape(*lead_shape, out.shape[-1])
+     _clear_krea2_activation_cache()
+     _clear_bmg_qkv_activation_cache()
+     x = _apply_input_act(x, input_act)
+diff -ruN -x __pycache__ -x *.pyc -x build -x *.egg-info -x *.orig -x *.rej -x *.pre-* -x *.bak* -x *.so -x .git -x dist -x .pytest_cache a/omni_xpu_kernel/omni_xpu_kernel/norm/__init__.py b/omni_xpu_kernel/omni_xpu_kernel/norm/__init__.py
+--- a/omni_xpu_kernel/omni_xpu_kernel/norm/__init__.py	2026-11-16 13:54:45
++++ b/omni_xpu_kernel/omni_xpu_kernel/norm/__init__.py	2026-12-18 15:53:03
+@@ -198,6 +198,11 @@
+     )
  
  
 +def rms_norm_mod(weight, input, scale, shift, seg_end, seg_mod, eps=1e-6):
@@ -1589,24 +2265,29 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
 +    return _get_native().rms_norm_mod(weight, input, scale, shift, seg_end, seg_mod, eps)
 +
 +
+ @compile_op("rms_norm_gate_residual", _meta.norm_gate)
  def rms_norm_gate_residual(
      weight: torch.Tensor,
-     input: torch.Tensor,
-diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.rej' -x '*.pre-*' -x '*.bak*' -x '*.so' -x .git -x dist -x .pytest_cache a/omni_xpu_kernel/setup.py b/omni_xpu_kernel/setup.py
---- a/omni_xpu_kernel/setup.py	2026-08-10 01:10:35.000000000 +0000
-+++ b/omni_xpu_kernel/setup.py	2026-10-09 09:51:11.822144930 +0000
-@@ -30,7 +30,7 @@
+diff -ruN -x __pycache__ -x *.pyc -x build -x *.egg-info -x *.orig -x *.rej -x *.pre-* -x *.bak* -x *.so -x .git -x dist -x .pytest_cache a/omni_xpu_kernel/setup.py b/omni_xpu_kernel/setup.py
+--- a/omni_xpu_kernel/setup.py	2026-11-17 18:04:09
++++ b/omni_xpu_kernel/setup.py	2026-12-18 15:53:03
+@@ -30,8 +30,11 @@
  from setuptools.command.build_ext import build_ext
  
  IS_WINDOWS = platform.system() == "Windows"
--VALIDATED_ONEDNN_VERSION = (3, 9, 1)
-+VALIDATED_ONEDNN_VERSION = tuple(int(x) for x in os.environ.get("OMNI_ONEDNN_VERSION", "3.9.1").split("."))
+-LINUX_ONEDNN_PACKAGE_VERSION = "2026.0.0"
+-LINUX_VALIDATED_ONEDNN_VERSION = (3, 11, 2)
++# b70: OMNI_ONEDNN_PIP_VERSION / OMNI_ONEDNN_VERSION select another oneDNN build
++# (torch 2.14.1 with pip onednn 2026.0.2 ships headers 3.11.4).
++LINUX_ONEDNN_PACKAGE_VERSION = os.environ.get("OMNI_ONEDNN_PIP_VERSION", "2026.0.0")
++LINUX_VALIDATED_ONEDNN_VERSION = tuple(
++    int(x) for x in os.environ.get("OMNI_ONEDNN_VERSION", "3.11.2").split("."))
  
  
  VERSION_NAMESPACE = run_path(str(Path(__file__).parent / "omni_xpu_kernel" / "_version.py"))
-@@ -45,6 +45,12 @@
- }
- XPU_ARCH_MACRO = XPU_ARCH_MACROS[BUILD_XPU_TARGET]
+@@ -130,6 +133,12 @@
+         ) from error
+     return ",".join(targets)
  
 +# ocloc target for AOT codegen. BUILD_XPU_TARGET names the *family* (and picks the arch macro,
 +# the include overlay and the wheel tag); the alias "bmg" resolves to bmg-g21 (B580, IP 20.1.0).
@@ -1617,7 +2298,7 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
  BMG_CUTE_REMAINDER_MASK_ORIGINAL = """\
            FragSRow k_rem_mask;
            int k_val = get<0>(tKgK_cur(0,0,0,k_idx,0)) + kblocks_cache * get<1>(TileShapeQK{});
-@@ -85,7 +91,7 @@
+@@ -215,7 +224,7 @@
      return [
          "-fsycl-targets=spir64_gen",
          "-Xsycl-target-backend",
@@ -1626,8 +2307,8 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
          "-DOMNI_XPU_CORE_AOT=1",
      ]
  
-@@ -378,7 +384,7 @@
-                 f"expected {expected} to match onednn==2025.3.0"
+@@ -562,7 +571,7 @@
+                 f"expected {expected} to match onednn=={LINUX_ONEDNN_PACKAGE_VERSION}"
              )
          library_version = get_onednn_library_version(runtime_library)
 -        if library_version is not None and library_version != header_version:
@@ -1635,7 +2316,7 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
              header_text = ".".join(map(str, header_version))
              library_text = ".".join(map(str, library_version))
              raise RuntimeError(
-@@ -487,8 +493,74 @@
+@@ -673,8 +682,74 @@
      return ["-Wl,--disable-new-dtags,-rpath," + ":".join(rpaths)]
  
  
@@ -1710,7 +2391,7 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
      
      def build_extension(self, ext):
          # Find compiler
-@@ -588,7 +660,7 @@
+@@ -775,7 +850,7 @@
              if is_lgrf:
                  cmd += [
                      "-fsycl-targets=spir64_gen",
@@ -1718,8 +2399,8 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
 +                    "-Xs", f"-device {AOT_OCLOC_DEVICE} -options -doubleGRF",
                      "/O2", "/DNDEBUG",
                      "/EHsc",
-                     "/std:c++17",
-@@ -606,7 +678,7 @@
+                     "/DNOMINMAX",
+@@ -856,7 +931,7 @@
                  cmd += [
                      "-fsycl-targets=spir64_gen",
                      "-Xsycl-target-backend",
@@ -1728,7 +2409,7 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
                      "-fsycl-esimd-force-stateless-mem",
                      "/O2", "/DNDEBUG",
                      f"/D{XPU_ARCH_MACRO}=1",
-@@ -648,7 +720,7 @@
+@@ -899,7 +974,7 @@
              if is_lgrf:
                  cmd += [
                      "-fsycl-targets=spir64_gen",
@@ -1737,18 +2418,17 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
                      "-O3", "-DNDEBUG",
                      "-DBUILD_ESIMD_KERNEL_LIB",
                      f"-D{XPU_ARCH_MACRO}=1",
-@@ -675,14 +747,20 @@
-                     )
-                     cute_overlay_flags.append(f"-I{overlay}")
+@@ -928,7 +1003,7 @@
+                 cute_aot_target = get_cute_aot_target(BUILD_XPU_TARGET)
+                 print(f"CUTE AOT target: {cute_aot_target}")
                  cmd += [
--                    "-std=c++17", "-O3", "-DNDEBUG", "-fPIC", "-shared",
-+                    "-std=" + os.environ.get("OMNI_CXX_STD", "c++17"), "-O3", "-DNDEBUG", "-fPIC", "-shared",
+-                    "-O3", "-DNDEBUG", "-fPIC", "-shared",
++                    get_linux_cxx_standard(BUILD_TORCH_VERSION), "-O3", "-DNDEBUG", "-fPIC", "-shared",
                      "-fsycl-targets=spir64_gen",
--                    "-Xsycl-target-backend", f"-device {BUILD_XPU_TARGET}",
-+                    "-Xsycl-target-backend", f"-device {AOT_OCLOC_DEVICE}",
+                     "-Xsycl-target-backend", f"-device {cute_aot_target}",
                      "-Xspirv-translator",
-                     "-spirv-ext=+SPV_INTEL_split_barrier,+SPV_INTEL_2d_block_io,"
-                     "+SPV_INTEL_subgroup_matrix_multiply_accumulate",
+@@ -937,6 +1012,12 @@
+                     "+SPV_INTEL_tensor_float32_conversion",
                      "-fno-sycl-instrument-device-code",
                      "-DCUTLASS_ENABLE_SYCL", "-DSYCL_INTEL_TARGET",
 +                    *os.environ.get("OMNI_CUTE_EXTRA_FLAGS", "").split(),
@@ -1760,16 +2440,15 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
                      f"-D{XPU_ARCH_MACRO}=1",
                      f"-D_GLIBCXX_USE_CXX11_ABI={torch_cxx11_abi}",
                      *cute_overlay_flags,
-@@ -716,7 +794,7 @@
+@@ -970,6 +1051,7 @@
                      "-O3", "-DNDEBUG",
                      f"-D{XPU_ARCH_MACRO}=1",
                      "-fPIC", "-shared",
--                    "-std=c++17",
-+                    "-std=" + os.environ.get("OMNI_CXX_STD", "c++17"),
++                    get_linux_cxx_standard(BUILD_TORCH_VERSION),
                  ]
+                 cmd += get_kernel_tuning_compile_args(windows=False)
                  # torch/include contains another oneDNN header tree. Put the
-                 # explicitly selected installation first so it matches -ldnnl.
-@@ -751,6 +829,17 @@
+@@ -1005,6 +1087,17 @@
                      ext.name, torch_runtime_lib, runtime_lib, onednn_lib
                  )
          
@@ -1787,12 +2466,50 @@ diff -ruN -x __pycache__ -x '*.pyc' -x build -x '*.egg-info' -x '*.orig' -x '*.r
          print(f"Compile command: {' '.join(cmd)}")
          
          # Run compiler
-@@ -887,7 +976,7 @@
-     python_requires=">=3.9",
-     install_requires=[
-         f"torch=={BUILD_TORCH_VERSION}",
--        "onednn==2025.3.0; platform_system == 'Linux' and platform_machine == 'x86_64'",
-+        "onednn==" + os.environ.get("OMNI_ONEDNN_PIP_VERSION", "2025.3.0") + "; platform_system == 'Linux' and platform_machine == 'x86_64'",
-     ],
-     extras_require={
-         "dev": [
+diff -ruN -x __pycache__ -x *.pyc -x build -x *.egg-info -x *.orig -x *.rej -x *.pre-* -x *.bak* -x *.so -x .git -x dist -x .pytest_cache a/omni_xpu_kernel/tests/test_native_convrot.py b/omni_xpu_kernel/tests/test_native_convrot.py
+--- a/omni_xpu_kernel/tests/test_native_convrot.py	2026-11-16 13:54:45
++++ b/omni_xpu_kernel/tests/test_native_convrot.py	2026-12-18 15:53:03
+@@ -40,3 +40,29 @@
+     after = int8.rotate_convrot(x, 256)
+     torch.testing.assert_close(after, before, rtol=0, atol=0)
+     assert int8.clear_convrot_hadamard_cache(0) >= 1
++
++
++@pytest.mark.parametrize("rows,columns,depth", [(1, 16, 64), (97, 48, 192), (129, 400, 448)])
++@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
++def test_w4a4_projection_partial_k_blocks_and_column_strips(rows, columns, depth, dtype):
++    if not torch.xpu.is_available():
++        pytest.skip("XPU is unavailable")
++    import omni_xpu_kernel
++
++    native = omni_xpu_kernel._load_extension().kitchen
++    supports = getattr(native, "supports_convrot_w4a4_dpas", None)
++    if not callable(supports) or not supports(torch.device("xpu")):
++        pytest.skip("requires a matching ConvRot W4A4 DPAS companion and device")
++    rng = torch.Generator().manual_seed(42)
++    a = torch.randint(-7, 8, (rows, depth), generator=rng, dtype=torch.int32)
++    w = torch.randint(-8, 8, (columns, depth), generator=rng, dtype=torch.int32)
++    a[:, 0] = 7
++    row_scale = torch.where(torch.arange(rows) % 2 == 0, 1.0, 0.5)
++    activation = (a * row_scale[:, None]).to(device="xpu", dtype=dtype)
++    weights = ((w[:, ::2] & 15) | ((w[:, 1::2] & 15) << 4)).to(device="xpu", dtype=torch.int8)
++    weight_scale = torch.rand(columns, generator=rng)
++    bias = torch.randn(columns, generator=rng).to(dtype)
++    expected = (((a @ w.T).float() * row_scale[:, None]) * weight_scale).to(dtype) + bias
++    result = native.try_convrot_w4a4_dpas(activation, weights, weight_scale.to("xpu"), bias.to("xpu"))
++    assert result is not None
++    torch.testing.assert_close(result.cpu(), expected, atol=0, rtol=0)
+diff -ruN -x __pycache__ -x *.pyc -x build -x *.egg-info -x *.orig -x *.rej -x *.pre-* -x *.bak* -x *.so -x .git -x dist -x .pytest_cache a/omni_xpu_kernel/tests/test_packaging.py b/omni_xpu_kernel/tests/test_packaging.py
+--- a/omni_xpu_kernel/tests/test_packaging.py	2026-11-16 13:54:45
++++ b/omni_xpu_kernel/tests/test_packaging.py	2026-12-18 15:53:03
+@@ -15,8 +15,8 @@
+ PROJECT_ROOT = Path(__file__).resolve().parents[1]
+ VERSION_FILE = PROJECT_ROOT / "omni_xpu_kernel" / "_version.py"
+ PYPROJECT_FILE = PROJECT_ROOT / "pyproject.toml"
+-IMAGE_VERSION = "0.2.0-b3"
+-BASE_VERSION = "0.2.0b3"
++IMAGE_VERSION = "0.2.0-b4"
++BASE_VERSION = "0.2.0b4"
+ SUPPORTED_TORCH_MINORS = ("2.10", "2.11", "2.12", "2.13", "2.14")
+ SUPPORTED_XPU_TARGETS = ("bmg", "ptl-h")
+ VERSION_NAMESPACE = run_path(str(VERSION_FILE))

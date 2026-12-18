@@ -18,6 +18,18 @@ import os
 
 log = logging.getLogger("ComfyUI-OmniXPU")
 _applied = False
+# Hit / fallback counters for OmniXPUStatus (2026-12-18). A fallback is recorded with the first failed
+# condition, so an expected one (an fp16 model on an INT8-only fusion) can be told from a lost one.
+_COUNTS = {}
+_REASONS = {}
+
+
+def _note(reason):
+    _REASONS[reason] = _REASONS.get(reason, 0) + 1
+
+
+def get_stats():
+    return {"applied": _applied, "counts": dict(_COUNTS), "reasons": dict(_REASONS)}
 
 
 def apply():
@@ -37,7 +49,8 @@ def apply():
             return False, f"minimax_music.dit has no {name}"
 
     _orig_forward = m3.Attention.forward
-    stats = {"dense": 0, "fallback": 0}
+    stats = _COUNTS
+    stats.update(dense=0, fallback=0)
 
     def forward(self, x, rotation_matrix):
         batch, length, _ = x.shape
@@ -45,6 +58,7 @@ def apply():
         rotary_dims = rotation_matrix.shape[-3] * 2
         if comfy.model_management.in_training or x.device.type != "xpu" or rotary_dims * 2 != dim:
             stats["fallback"] += 1
+            _note("training" if comfy.model_management.in_training else "not_xpu" if x.device.type != "xpu" else "rotary_dims")
             return _orig_forward(self, x, rotation_matrix)
         q, k, v = self.to_qkv(x).chunk(3, dim=-1)
         q = q.reshape(batch, length, heads, dim).transpose(1, 2).contiguous().view(batch, heads, length, 2, rotary_dims)

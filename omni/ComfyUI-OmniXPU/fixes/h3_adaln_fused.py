@@ -13,6 +13,18 @@ import torch
 
 log = logging.getLogger("ComfyUI-OmniXPU")
 _applied = False
+# Hit / fallback counters for OmniXPUStatus (2026-12-18). A fallback is recorded with the first failed
+# condition, so an expected one (an fp16 model on an INT8-only fusion) can be told from a lost one.
+_COUNTS = {}
+_REASONS = {}
+
+
+def _note(reason):
+    _REASONS[reason] = _REASONS.get(reason, 0) + 1
+
+
+def get_stats():
+    return {"applied": _applied, "counts": dict(_COUNTS), "reasons": dict(_REASONS)}
 
 
 def apply():
@@ -33,7 +45,8 @@ def apply():
 
     _orig_forward = h3.DiTBlock.forward
     _seg_cache = {}
-    stats = {"fused": 0, "fallback": 0}
+    stats = _COUNTS
+    stats.update(fused=0, fallback=0)
 
     def _segments(mod_segments, rows, device):
         key = (tuple((a, b, int(r)) for a, b, r in mod_segments), rows, str(device))
@@ -59,7 +72,19 @@ def apply():
             w.contiguous(), x, scale.to(x.dtype).contiguous(), shift.to(x.dtype).contiguous(),
             seg[0], seg[1], float(norm.eps))
 
+    def _why(self, x, mod_segments, attention):
+        if attention is not None: return "attention_override"
+        if x.device.type != "xpu": return "not_xpu"
+        if x.dim() != 2 or not x.is_contiguous(): return "input_layout"
+        if x.dtype != torch.bfloat16: return "input_dtype:" + str(x.dtype).replace("torch.", "")
+        if x.shape[1] % 64: return "width"
+        if not all(isinstance(r, int) for _, _, r in mod_segments): return "per_token_segments"
+        if getattr(self.norm1, "weight", None) is None: return "no_norm_weight"
+        if getattr(self.norm1, "weight_function", None): return "weight_function"
+        return "segments"
+
     def forward(self, x, t_emb, mod_segments, rope_freqs, transformer_options={}, attention=None):
+        reason = None
         try:
             if (
                 attention is None and
@@ -79,9 +104,11 @@ def apply():
                     stats["fused"] += 1
                     return h3._mod_gate(x, gate_mlp, self.mlp(h), mod_segments)
         except Exception as e:  # noqa: BLE001
+            reason = "exception:" + type(e).__name__
             if stats["fallback"] == 0:
                 log.warning("[OmniXPU] fused AdaLN path failed, using stock DiTBlock: %s", e)
         stats["fallback"] += 1
+        _note(reason or _why(self, x, mod_segments, attention))
         if attention is not None:
             return _orig_forward(self, x, t_emb, mod_segments, rope_freqs,
                                  transformer_options=transformer_options, attention=attention)

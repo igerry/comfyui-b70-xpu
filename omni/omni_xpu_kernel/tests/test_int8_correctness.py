@@ -12,6 +12,7 @@ Test structure mirrors comfy-kitchen's test_int8.py + test_qdq.py:
 """
 
 from contextlib import nullcontext
+import sys
 
 import pytest
 import torch
@@ -613,6 +614,80 @@ class TestInt8LinearPrequantized:
         )
 
         torch.testing.assert_close(out.float(), ref.float(), rtol=0.02, atol=0.2)
+
+    @pytest.mark.parametrize("n,k", [(17, 32), (1024, 4096)])
+    @pytest.mark.parametrize("out_dtype", [torch.float32, torch.float16, torch.bfloat16])
+    @pytest.mark.parametrize("scalar_scale", [False, True])
+    @pytest.mark.parametrize("with_bias", [False, True])
+    def test_two_row_int8_matches_int32_reference(
+        self, device, seed, n, k, out_dtype, scalar_scale, with_bias
+    ):
+        """AR/CFG M=2 uses the same signed dot and scale/bias contract as CUDA."""
+        if device.type != "xpu":
+            pytest.skip("native two-row INT8 requires XPU")
+
+        from omni_xpu_kernel import int8
+
+        x = torch.randint(-127, 128, (2, k), device=device, dtype=torch.int8)
+        weight = torch.randint(-127, 128, (n, k), device=device, dtype=torch.int8)
+        x_scale = torch.rand(2, device=device) * 0.01 + 0.001
+        weight_scale = torch.rand(1 if scalar_scale else n, device=device) * 0.01 + 0.001
+        bias = torch.randn(n, device=device) if with_bias else None
+        actual = int8.int8_linear_prequantized(
+            x, x_scale, weight, weight_scale, bias, out_dtype,
+        )
+
+        accum = x.cpu().to(torch.int32) @ weight.cpu().to(torch.int32).T
+        expected = accum.float() * x_scale.cpu()[:, None]
+        expected *= weight_scale.cpu().reshape(1, -1)
+        if bias is not None:
+            expected += bias.cpu()
+        expected = expected.to(out_dtype)
+        tolerance = 1e-5 if out_dtype == torch.float32 else 2 * torch.finfo(out_dtype).eps
+        torch.testing.assert_close(
+            actual.cpu().float(), expected.float(),
+            rtol=tolerance, atol=tolerance,
+        )
+
+    @pytest.mark.parametrize("m,n,k", [(2, 96, 256), (8, 64, 128)])
+    @pytest.mark.parametrize("out_dtype", [torch.float16, torch.bfloat16])
+    @pytest.mark.parametrize("scalar_scale", [False, True])
+    @pytest.mark.parametrize("with_bias", [False, True])
+    def test_int8_residual_epilogue_matches_int32_reference(
+        self, device, seed, m, n, k, out_dtype, scalar_scale, with_bias
+    ):
+        if device.type != "xpu":
+            pytest.skip("native INT8 residual epilogue requires XPU")
+        from omni_xpu_kernel import int8
+
+        native = int8._get_native()
+        if native is None or not hasattr(native, "int8_linear_prequantized_residual"):
+            pytest.skip("native INT8 residual epilogue is unavailable")
+        x = torch.randint(-127, 128, (m, k), device=device, dtype=torch.int8)
+        weight = torch.randint(-127, 128, (n, k), device=device, dtype=torch.int8)
+        x_scale = torch.rand(m, device=device) * 0.01 + 0.001
+        weight_scale = torch.rand(1 if scalar_scale else n, device=device) * 0.01 + 0.001
+        bias = torch.randn(n, device=device, dtype=out_dtype) if with_bias else None
+        residual = torch.randn(m, n, device=device, dtype=out_dtype)
+        residual_scale = torch.randn(n, device=device, dtype=out_dtype)
+        dtype_code = 1 if out_dtype == torch.float16 else 2
+        actual = native.int8_linear_prequantized_residual(
+            x, x_scale, weight, weight_scale, bias, dtype_code,
+            residual, residual_scale,
+        )
+
+        accum = x.cpu().to(torch.int32) @ weight.cpu().to(torch.int32).T
+        expected = accum.float() * x_scale.cpu()[:, None]
+        expected *= weight_scale.cpu().reshape(1, -1)
+        if bias is not None:
+            expected += bias.cpu().float()
+        expected = residual.cpu().float() + residual_scale.cpu().float() * expected
+        expected = expected.to(out_dtype)
+        tolerance = 2 * torch.finfo(out_dtype).eps
+        torch.testing.assert_close(
+            actual.cpu().float(), expected.float(),
+            rtol=tolerance, atol=tolerance,
+        )
 
     def test_dynamic_and_prequantized_share_primitive_cache(self, device, seed):
         """Both entry points use the same scaled oneDNN primitive key."""
@@ -1775,6 +1850,9 @@ class TestXPUNativeInt8:
 
     def test_cache_hit_reuses_primitive(self, device, seed):
         """Repeated identical shapes hit the oneDNN primitive cache."""
+        if device.type != "xpu":
+            pytest.skip("oneDNN primitive cache requires native XPU execution")
+
         from omni_xpu_kernel import int8
 
         int8.int8_cache_clear()
@@ -1794,8 +1872,30 @@ class TestXPUNativeInt8:
         assert stats2["hits"] > stats1["hits"], "Second call should hit cache"
         assert stats2["size"] == stats1["size"], "Cache size should not grow"
 
+    def test_onednn_cache_release_rebuilds_primitive(self, device, seed):
+        if device.type != "xpu" or sys.platform != "linux":
+            pytest.skip("Linux XPU oneDNN cache release requires native execution")
+
+        from omni_xpu_kernel import int8
+
+        int8.int8_cache_clear()
+        x = torch.randn(16, 128, device=device, dtype=torch.bfloat16)
+        w = torch.randn(64, 128, device=device, dtype=torch.bfloat16)
+        w_int8, w_scale = int8.quantize_int8_tensorwise(w)
+        before = int8.int8_linear(x, w_int8, w_scale, out_dtype=torch.bfloat16)
+        assert int8.int8_cache_stats()["size"] >= 1
+
+        assert int8.release_onednn_int8_cache() >= 1
+        assert int8.int8_cache_stats()["size"] == 0
+        after = int8.int8_linear(x, w_int8, w_scale, out_dtype=torch.bfloat16)
+        torch.testing.assert_close(after, before, rtol=0, atol=0)
+        assert int8.int8_cache_stats()["size"] >= 1
+
     def test_cache_miss_on_shape_change(self, device, seed):
         """Different GEMM shapes create separate cache entries."""
+        if device.type != "xpu":
+            pytest.skip("oneDNN primitive cache requires native XPU execution")
+
         from omni_xpu_kernel import int8
 
         int8.int8_cache_clear()

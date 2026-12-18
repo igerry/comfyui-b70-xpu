@@ -30,20 +30,108 @@ from setuptools import setup, Extension, find_packages
 from setuptools.command.build_ext import build_ext
 
 IS_WINDOWS = platform.system() == "Windows"
-VALIDATED_ONEDNN_VERSION = tuple(int(x) for x in os.environ.get("OMNI_ONEDNN_VERSION", "3.9.1").split("."))
+# b70: OMNI_ONEDNN_PIP_VERSION / OMNI_ONEDNN_VERSION select another oneDNN build
+# (torch 2.14.1 with pip onednn 2026.0.2 ships headers 3.11.4).
+LINUX_ONEDNN_PACKAGE_VERSION = os.environ.get("OMNI_ONEDNN_PIP_VERSION", "2026.0.0")
+LINUX_VALIDATED_ONEDNN_VERSION = tuple(
+    int(x) for x in os.environ.get("OMNI_ONEDNN_VERSION", "3.11.2").split("."))
 
 
 VERSION_NAMESPACE = run_path(str(Path(__file__).parent / "omni_xpu_kernel" / "_version.py"))
+POLICY_CODEGEN_FILE = Path(__file__).parent / "policy_codegen.py"
+POLICY_CODEGEN_NAMESPACE = run_path(str(POLICY_CODEGEN_FILE))
+POLICY_MANIFEST = POLICY_CODEGEN_NAMESPACE["load_policy_manifest"]()
+POLICY_CODEGEN_NAMESPACE["verify_generated_headers"](POLICY_MANIFEST)
 BUILD_TORCH_VERSION = VERSION_NAMESPACE["get_installed_torch_version"]()
 BUILD_XPU_TARGET = VERSION_NAMESPACE["get_build_xpu_target"]()
 PACKAGE_VERSION = VERSION_NAMESPACE["get_package_version"](
     BUILD_TORCH_VERSION, BUILD_XPU_TARGET
 )
+
+
+def get_torch_cxx_standard(torch_version):
+    """Use the language level required by the selected Torch headers."""
+    torch_minor = VERSION_NAMESPACE["get_torch_minor"](torch_version)
+    return "c++20" if torch_minor == "2.14" else "c++17"
+
+
+def get_linux_cxx_standard(torch_version):
+    return "-std=" + get_torch_cxx_standard(torch_version)
+
+
+def get_windows_cxx_standard(torch_version):
+    return "/std:" + get_torch_cxx_standard(torch_version)
+
+
 XPU_ARCH_MACROS = {
     "bmg": "OMNI_XPU_ARCH_BMG",
     "ptl-h": "OMNI_XPU_ARCH_PTL_H",
 }
 XPU_ARCH_MACRO = XPU_ARCH_MACROS[BUILD_XPU_TARGET]
+KERNEL_TUNING_DEFINE_NAMES = POLICY_CODEGEN_NAMESPACE[
+    "EXPECTED_TUNING_PARAMETERS"
+]
+
+
+def get_kernel_tuning_compile_args(*, windows=None):
+    """Parse the intentionally narrow build-time kernel tuning surface."""
+    if windows is None:
+        windows = IS_WINDOWS
+    raw = os.environ.get("OMNI_XPU_TUNING_DEFINES", "").strip()
+    if not raw:
+        return []
+
+    allowed = set(KERNEL_TUNING_DEFINE_NAMES)
+    parsed = {}
+    for entry in raw.split(","):
+        entry = entry.strip()
+        match = re.fullmatch(r"(OMNI_[A-Z0-9_]+)=(-?[0-9]+)", entry)
+        if match is None:
+            raise RuntimeError(
+                "OMNI_XPU_TUNING_DEFINES entries must use NAME=integer: "
+                f"{entry!r}"
+            )
+        name, value = match.groups()
+        if name not in allowed:
+            raise RuntimeError(
+                f"Unsupported kernel tuning define {name!r}"
+            )
+        if name in parsed:
+            raise RuntimeError(f"Duplicate kernel tuning define {name!r}")
+        parsed[name] = value
+
+    prefix = "/D" if windows else "-D"
+    return [
+        f"{prefix}{name}={parsed[name]}"
+        for name in KERNEL_TUNING_DEFINE_NAMES
+        if name in parsed
+    ]
+
+
+BMG_CUTE_SKU_AOT_TARGETS = {
+    sku: POLICY_MANIFEST["sku_profiles"][sku]["build_target"]
+    for sku in ("b580", "b60", "b70")
+}
+CUTE_AOT_TARGETS = {
+    # Keep one BMG sidecar portable across the maintained physical SKUs. The
+    # target list de-duplicates the shared G21 image used by B580 and B60.
+    "bmg": tuple(dict.fromkeys(BMG_CUTE_SKU_AOT_TARGETS.values())),
+    "ptl-h": ("ptl-h",),
+}
+
+
+def get_cute_aot_target(xpu_target):
+    """Return the OS-independent compiler target list for a CUTE sidecar."""
+    target = str(xpu_target).strip().lower()
+    try:
+        targets = CUTE_AOT_TARGETS[target]
+    except KeyError as error:
+        supported = ", ".join(CUTE_AOT_TARGETS)
+        raise RuntimeError(
+            f"Unsupported CUTE AOT architecture {xpu_target!r}; "
+            f"supported architectures: {supported}"
+        ) from error
+    return ",".join(targets)
 
 # ocloc target for AOT codegen. BUILD_XPU_TARGET names the *family* (and picks the arch macro,
 # the include overlay and the wheel tag); the alias "bmg" resolves to bmg-g21 (B580, IP 20.1.0).
@@ -80,6 +168,51 @@ BMG_CUTE_REMAINDER_MASK_REPLACEMENT = """\
           }
 """
 
+WINDOWS_CUTE_HEADER_PATCHES = {
+    Path("cute/atom/copy_traits_xe_2d.hpp"): (
+        (
+            "#include <cute/atom/copy_traits.hpp>",
+            "#include <cute/atom/copy_traits.hpp>\n\n#include <cstdint>",
+            "Xe 2D payload fixed-width integer include",
+        ),
+        (
+            "__builtin_IB_subgroup_createBlock2DAddressPayload(long base",
+            "__builtin_IB_subgroup_createBlock2DAddressPayload(std::int64_t base",
+            "Xe 2D payload base width",
+        ),
+        (
+            "__builtin_IB_subgroup_setBlock2DAddressPayloadBase(int* addrPayload, long base);",
+            "__builtin_IB_subgroup_setBlock2DAddressPayloadBase(int* addrPayload, std::int64_t base);",
+            "Xe 2D payload base setter width",
+        ),
+    ),
+    Path("cute/arch/mma_xe_legacy_spirv.hpp"): (
+        (
+            ",               ushort, cute::intel::uint8,",
+            ", unsigned short, cute::intel::uint8,",
+            "Windows host scalar ushort declaration",
+        ),
+    ),
+    Path("cutlass/gemm/collective/xe_mma_mixed_input.hpp"): (
+        (
+            "using format_type = ushort;",
+            "using format_type = unsigned short;",
+            "Windows host mixed-input ushort alias",
+        ),
+    ),
+}
+
+
+def replace_exactly_once(text, original, replacement, description):
+    """Apply a pinned source overlay change and fail closed on drift."""
+    matches = text.count(original)
+    if matches != 1:
+        raise RuntimeError(
+            f"Pinned sycl-tla {description} source no longer matches the "
+            f"validated overlay contract (matches={matches})"
+        )
+    return text.replace(original, replacement, 1)
+
 
 def get_core_aot_compile_args(xpu_target):
     """Return the target-specific flags shared by every core AOT build."""
@@ -115,26 +248,38 @@ def prepare_bmg_cute_include_overlay(cutlass_root, build_temp):
             f"{mainloop_source} and {fusion_source}"
         )
 
-    text = mainloop_source.read_text(encoding="utf-8")
-    matches = text.count(BMG_CUTE_REMAINDER_MASK_ORIGINAL)
-    if matches != 1:
-        raise RuntimeError(
-            "Pinned sycl-tla BMG remainder-mask source no longer matches the "
-            f"validated overlay contract (matches={matches})"
-        )
+    text = replace_exactly_once(
+        mainloop_source.read_text(encoding="utf-8"),
+        BMG_CUTE_REMAINDER_MASK_ORIGINAL,
+        BMG_CUTE_REMAINDER_MASK_REPLACEMENT,
+        "BMG remainder-mask",
+    )
 
     overlay_root = Path(build_temp) / "cute_bmg_include_overlay"
     overlay_dir = overlay_root / relative_dir
     overlay_dir.mkdir(parents=True, exist_ok=True)
-    (overlay_dir / mainloop_source.name).write_text(
-        text.replace(
-            BMG_CUTE_REMAINDER_MASK_ORIGINAL,
-            BMG_CUTE_REMAINDER_MASK_REPLACEMENT,
-            1,
-        ),
-        encoding="utf-8",
-    )
+    (overlay_dir / mainloop_source.name).write_text(text, encoding="utf-8")
     shutil.copyfile(fusion_source, overlay_dir / fusion_source.name)
+
+    # sycl-tla v0.8 uses C++ ``long`` for GPU addresses, but Windows is LLP64.
+    # Keep all compatibility fixes private to the build and fail on source drift.
+    if IS_WINDOWS:
+        include_root = Path(cutlass_root) / "include"
+        for relative_path, patches in WINDOWS_CUTE_HEADER_PATCHES.items():
+            source = include_root / relative_path
+            if not source.is_file():
+                raise RuntimeError(
+                    "Windows CUTE overlay needs the pinned sycl-tla header: "
+                    f"{source}"
+                )
+            patched_text = source.read_text(encoding="utf-8")
+            for original, replacement, description in patches:
+                patched_text = replace_exactly_once(
+                    patched_text, original, replacement, description
+                )
+            destination = overlay_root / relative_path
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_text(patched_text, encoding="utf-8")
     return overlay_root
 
 
@@ -174,26 +319,65 @@ def get_icpx_path():
     return None
 
 
-def get_compile_env(onednn_include=""):
-    """Keep the explicitly selected oneDNN include directory authoritative."""
-    env = os.environ.copy()
-    if not onednn_include:
-        return env
+def get_windows_compiler_tool_dirs(compiler):
+    """Return AOT helper directories beside an installed Windows compiler."""
+    if not IS_WINDOWS or not compiler:
+        return []
 
-    selected = os.path.normcase(os.path.realpath(onednn_include))
-    for name in ("CPATH", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH"):
-        value = env.get(name)
-        if not value:
-            continue
-        paths = value.split(os.pathsep)
-        paths = [
-            path for path in paths
-            if not path or os.path.normcase(os.path.realpath(path)) != selected
-        ]
-        if paths:
-            env[name] = os.pathsep.join(paths)
-        else:
-            env.pop(name, None)
+    compiler_bin = Path(compiler).resolve().parent
+    compiler_series = compiler_bin.parent
+    candidates = [compiler_bin / "compiler"]
+    if compiler_series.parent.name.lower() == "compiler":
+        oneapi_root = compiler_series.parent.parent
+        candidates.append(
+            oneapi_root / "ocloc" / compiler_series.name / "bin"
+        )
+    return [path for path in candidates if path.is_dir()]
+
+
+def get_windows_compiler_library_dirs(compiler):
+    """Return Intel compiler runtime-library directories on Windows."""
+    if not IS_WINDOWS or not compiler:
+        return []
+
+    compiler_bin = Path(compiler).resolve().parent
+    compiler_series = compiler_bin.parent
+    candidates = [compiler_series / "lib"]
+    return [path for path in candidates if path.is_dir()]
+
+
+def get_compile_env(onednn_include="", compiler=""):
+    """Prepare the selected oneDNN and Windows AOT compiler environment."""
+    env = os.environ.copy()
+    if onednn_include:
+        selected = os.path.normcase(os.path.realpath(onednn_include))
+        for name in ("CPATH", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH"):
+            value = env.get(name)
+            if not value:
+                continue
+            paths = value.split(os.pathsep)
+            paths = [
+                path for path in paths
+                if not path or os.path.normcase(os.path.realpath(path)) != selected
+            ]
+            if paths:
+                env[name] = os.pathsep.join(paths)
+            else:
+                env.pop(name, None)
+
+    compiler_tools = get_windows_compiler_tool_dirs(compiler)
+    if compiler_tools:
+        current_paths = env.get("PATH", "").split(os.pathsep)
+        env["PATH"] = os.pathsep.join(
+            [os.fspath(path) for path in compiler_tools] + current_paths
+        )
+    compiler_libraries = get_windows_compiler_library_dirs(compiler)
+    if compiler_libraries:
+        current_libraries = env.get("LIB", "").split(os.pathsep)
+        env["LIB"] = os.pathsep.join(
+            [os.fspath(path) for path in compiler_libraries]
+            + current_libraries
+        )
     return env
 
 
@@ -332,27 +516,30 @@ def get_onednn_paths():
         # onednn-devel and onednn install into the active Python prefix.
         pip_include = Path(sysconfig.get_path("data")) / "include"
         pip_lib = get_runtime_library_dir()
+    if IS_WINDOWS:
+        for variable in ("DNNLROOT", "ONEDNNROOT"):
+            value = os.environ.get(variable)
+            if value:
+                root = Path(value)
+                candidates.append((root / "include", root / "lib", "", "oneAPI"))
+
     candidates.append((pip_include, pip_lib, "", "pip"))
 
     if IS_WINDOWS:
         oneapi_roots = []
-        for variable in ("DNNLROOT", "ONEDNNROOT"):
-            value = os.environ.get(variable)
-            if value:
-                oneapi_roots.append(Path(value))
-
         program_roots = (
             Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")),
             Path(os.environ.get("ProgramFiles", r"C:\Program Files")),
         )
         for program_root in program_roots:
             dnnl_root = program_root / "Intel" / "oneAPI" / "dnnl"
-            oneapi_roots.extend(
-                [
-                    dnnl_root / "latest",
-                    dnnl_root / "2025.3",
-                ]
-            )
+            oneapi_roots.append(dnnl_root / "latest")
+            if dnnl_root.is_dir():
+                oneapi_roots.extend(sorted(
+                    (path for path in dnnl_root.iterdir() if path.is_dir()),
+                    key=lambda path: tuple(map(int, re.findall(r"\d+", path.name))),
+                    reverse=True,
+                ))
 
         seen_roots = set()
         for root in oneapi_roots:
@@ -376,12 +563,12 @@ def get_onednn_paths():
             continue
 
         header_version = get_onednn_header_version(include_dir)
-        if header_version != VALIDATED_ONEDNN_VERSION:
-            expected = ".".join(map(str, VALIDATED_ONEDNN_VERSION))
+        if not IS_WINDOWS and header_version != LINUX_VALIDATED_ONEDNN_VERSION:
+            expected = ".".join(map(str, LINUX_VALIDATED_ONEDNN_VERSION))
             actual = ".".join(map(str, header_version))
             raise RuntimeError(
                 f"Unsupported oneDNN headers {actual} from {include_dir}; "
-                f"expected {expected} to match onednn==2025.3.0"
+                f"expected {expected} to match onednn=={LINUX_ONEDNN_PACKAGE_VERSION}"
             )
         library_version = get_onednn_library_version(runtime_library)
         if library_version is not None and library_version[:2] != header_version[:2]:
@@ -401,14 +588,16 @@ def get_onednn_paths():
 
     if IS_WINDOWS:
         raise RuntimeError(
-            "A matched oneDNN 3.9.1 development installation was not found. "
-            "Set DNNLROOT to a complete oneAPI installation, or set "
+            "A complete oneDNN development installation was not found. "
+            "Set DNNLROOT to an installation with matching headers and runtime, or set "
             "ONEDNN_INCLUDE, ONEDNN_LIB, and ONEDNN_RUNTIME to matched files."
         )
+    expected = ".".join(map(str, LINUX_VALIDATED_ONEDNN_VERSION))
     raise RuntimeError(
-        "oneDNN 3.9.1 headers and runtime were not found in the active Python "
-        "prefix. Install onednn==2025.3.0 and onednn-devel==2025.3.0. "
-        "For an explicit non-pip build, set both ONEDNN_INCLUDE and ONEDNN_LIB."
+        f"oneDNN {expected} headers and runtime were not found in the active "
+        f"Python prefix. Install onednn=={LINUX_ONEDNN_PACKAGE_VERSION} and "
+        f"onednn-devel=={LINUX_ONEDNN_PACKAGE_VERSION}. For an explicit non-pip build, set both "
+        "ONEDNN_INCLUDE and ONEDNN_LIB."
     )
 
 
@@ -459,7 +648,7 @@ def bundle_windows_onednn_runtime(
         shutil.copy2(notice_dir / name, notice_target / name)
 
     digest = hashlib.sha256(runtime_target.read_bytes()).hexdigest()
-    version = ".".join(map(str, VALIDATED_ONEDNN_VERSION))
+    version = ".".join(map(str, get_onednn_library_version(runtime_library)))
     (notice_target / "VERSION").write_text(
         f"oneDNN={version}\ndnnl.dll.sha256={digest}\n",
         encoding="utf-8",
@@ -610,6 +799,11 @@ class ICPXBuildExt(build_ext):
         elif is_cute:
             src_dir = Path(ext.sourcedir) / "omni_xpu_kernel" / "cute"
             sources = [src_dir / "cute_fmha_torch.cpp"]
+            if BUILD_XPU_TARGET == "bmg":
+                sources += [
+                    src_dir / "sol_attn_prepare.cpp",
+                    src_dir / "sol_attn_torch.cpp",
+                ]
         else:
             src_dir = Path(ext.sourcedir) / "omni_xpu_kernel" / "csrc"
             sources = list(src_dir.glob("*.cpp"))
@@ -642,11 +836,6 @@ class ICPXBuildExt(build_ext):
         if onednn_notice_dir is not None:
             print(f"oneDNN notices: {onednn_notice_dir}")
         
-        if is_cute and IS_WINDOWS:
-            # cute FMHA has no Windows build path (and is filtered out of
-            # ext_modules on Windows); guard here in case it is reached directly.
-            raise RuntimeError("cute_fmha_torch is Linux-only; not supported on Windows.")
-
         if IS_WINDOWS:
             # Windows compile command using icx
             python_lib_dir = sysconfig.get_config_var("LIBDIR") or str(Path(sys.executable).parent / "libs")
@@ -655,6 +844,7 @@ class ICPXBuildExt(build_ext):
             cmd = [
                 icpx,
                 "-fsycl",
+                get_windows_cxx_standard(BUILD_TORCH_VERSION),
             ]
             
             if is_lgrf:
@@ -663,7 +853,6 @@ class ICPXBuildExt(build_ext):
                     "-Xs", f"-device {AOT_OCLOC_DEVICE} -options -doubleGRF",
                     "/O2", "/DNDEBUG",
                     "/EHsc",
-                    "/std:c++17",
                     "/DNOMINMAX",
                     "/DWIN32_LEAN_AND_MEAN",
                     "-DBUILD_ESIMD_KERNEL_LIB",
@@ -674,6 +863,70 @@ class ICPXBuildExt(build_ext):
                 if has_onednn:
                     cmd.append(f"/I{onednn_include}")
                 cmd += [str(s) for s in sources]
+            elif is_cute:
+                cutlass = os.environ.get("CUTLASS_SYCL_ROOT", "")
+                if not cutlass or not os.path.isdir(cutlass):
+                    raise RuntimeError(
+                        "cute_fmha_torch needs CUTLASS_SYCL_ROOT set to a "
+                        "cutlass-sycl (sycl-tla) source tree containing "
+                        "include/, tools/util/include/, examples/common/, "
+                        "applications/. Got: " + repr(cutlass)
+                    )
+                if BUILD_XPU_TARGET != "bmg":
+                    raise RuntimeError(
+                        "Windows CUTE is currently available only for "
+                        "OMNI_XPU_DEVICE=bmg"
+                    )
+                cute_aot_target = get_cute_aot_target(BUILD_XPU_TARGET)
+                print(f"CUTE AOT target: {cute_aot_target}")
+                overlay = prepare_bmg_cute_include_overlay(
+                    cutlass, self.build_temp
+                )
+                cmd += [
+                    "-O3",
+                    "-DNDEBUG",
+                    "/MD",
+                    "/EHsc",
+                    "/LD",
+                    "-fsycl-targets=spir64_gen",
+                    "-Xsycl-target-backend=spir64_gen",
+                    f"-device {cute_aot_target}",
+                    "-Xspirv-translator",
+                    "-spirv-ext=+SPV_INTEL_split_barrier,+SPV_INTEL_2d_block_io,"
+                    "+SPV_INTEL_subgroup_matrix_multiply_accumulate,"
+                    "+SPV_INTEL_tensor_float32_conversion",
+                    "-fno-sycl-instrument-device-code",
+                    "-DCUTLASS_ENABLE_SYCL",
+                    "-DSYCL_INTEL_TARGET",
+                    f"-D{XPU_ARCH_MACRO}=1",
+                    f"-D_GLIBCXX_USE_CXX11_ABI={torch_cxx11_abi}",
+                    "-Wno-ignored-attributes",
+                    "-Wno-deprecated-declarations",
+                    "/DNOMINMAX",
+                    "/DWIN32_LEAN_AND_MEAN",
+                    f"/I{overlay}",
+                    f"/I{src_dir}",
+                    f"/I{Path(cutlass) / 'include'}",
+                    f"/I{Path(cutlass) / 'tools' / 'util' / 'include'}",
+                    f"/I{Path(cutlass) / 'examples' / 'common'}",
+                    f"/I{Path(cutlass) / 'applications'}",
+                    f"/I{python_include}",
+                    f"/I{torch_include}",
+                    f"/I{torch_include / 'torch' / 'csrc' / 'api' / 'include'}",
+                    f"/Fe:{output_path}",
+                ]
+                cmd += [str(s) for s in sources] + [
+                    "/link",
+                    f"/LIBPATH:{torch_lib}",
+                    f"/LIBPATH:{python_lib_dir}",
+                    "torch.lib",
+                    "torch_python.lib",
+                    "torch_cpu.lib",
+                    "torch_xpu.lib",
+                    "c10.lib",
+                    "c10_xpu.lib",
+                    f"python{python_version}.lib",
+                ]
             else:
                 cmd += [
                     "-fsycl-targets=spir64_gen",
@@ -686,8 +939,8 @@ class ICPXBuildExt(build_ext):
                     "/DNOMINMAX",
                     "/DWIN32_LEAN_AND_MEAN",
                     "/EHsc",  # Enable C++ exception handling
-                    "/std:c++17",
                 ]
+                cmd += get_kernel_tuning_compile_args(windows=True)
                 # PyTorch XPU wheels also bundle oneDNN headers. Keep the
                 # headers selected with the external oneDNN library first so
                 # declarations and exported symbols use the same ABI.
@@ -715,6 +968,7 @@ class ICPXBuildExt(build_ext):
             cmd = [
                 icpx,
                 "-fsycl",
+                get_linux_cxx_standard(BUILD_TORCH_VERSION),
             ]
             
             if is_lgrf:
@@ -746,13 +1000,16 @@ class ICPXBuildExt(build_ext):
                         cutlass, self.build_temp
                     )
                     cute_overlay_flags.append(f"-I{overlay}")
+                cute_aot_target = get_cute_aot_target(BUILD_XPU_TARGET)
+                print(f"CUTE AOT target: {cute_aot_target}")
                 cmd += [
-                    "-std=" + os.environ.get("OMNI_CXX_STD", "c++17"), "-O3", "-DNDEBUG", "-fPIC", "-shared",
+                    get_linux_cxx_standard(BUILD_TORCH_VERSION), "-O3", "-DNDEBUG", "-fPIC", "-shared",
                     "-fsycl-targets=spir64_gen",
-                    "-Xsycl-target-backend", f"-device {AOT_OCLOC_DEVICE}",
+                    "-Xsycl-target-backend", f"-device {cute_aot_target}",
                     "-Xspirv-translator",
                     "-spirv-ext=+SPV_INTEL_split_barrier,+SPV_INTEL_2d_block_io,"
-                    "+SPV_INTEL_subgroup_matrix_multiply_accumulate",
+                    "+SPV_INTEL_subgroup_matrix_multiply_accumulate,"
+                    "+SPV_INTEL_tensor_float32_conversion",
                     "-fno-sycl-instrument-device-code",
                     "-DCUTLASS_ENABLE_SYCL", "-DSYCL_INTEL_TARGET",
                     *os.environ.get("OMNI_CUTE_EXTRA_FLAGS", "").split(),
@@ -794,8 +1051,9 @@ class ICPXBuildExt(build_ext):
                     "-O3", "-DNDEBUG",
                     f"-D{XPU_ARCH_MACRO}=1",
                     "-fPIC", "-shared",
-                    "-std=" + os.environ.get("OMNI_CXX_STD", "c++17"),
+                    get_linux_cxx_standard(BUILD_TORCH_VERSION),
                 ]
+                cmd += get_kernel_tuning_compile_args(windows=False)
                 # torch/include contains another oneDNN header tree. Put the
                 # explicitly selected installation first so it matches -ldnnl.
                 if has_onednn:
@@ -853,7 +1111,10 @@ class ICPXBuildExt(build_ext):
             text=True,
             encoding="utf-8",
             errors="replace",
-            env=get_compile_env(onednn_include if has_onednn else ""),
+            env=get_compile_env(
+                onednn_include if has_onednn else "",
+                icpx,
+            ),
         )
         
         if result.returncode != 0:
@@ -884,10 +1145,17 @@ class ICPXExtension(Extension):
             depends = sorted(kernel_root.rglob("*.h"))
         elif name.endswith("cute_fmha_torch"):
             kernel_root = source_root / "omni_xpu_kernel" / "cute"
-            sources = [kernel_root / "cute_fmha_torch.cpp"]
+            sources = [
+                kernel_root / "cute_fmha_torch.cpp",
+                kernel_root / "sol_attn_prepare.cpp",
+                kernel_root / "sol_attn_torch.cpp",
+            ]
             csrc_root = source_root / "omni_xpu_kernel" / "csrc"
-            depends = [
-                kernel_root / "cute_fmha_config.h",
+            depends = sorted(kernel_root.glob("*.h")) + sorted(
+                kernel_root.glob("*.hpp")
+            ) + [
+                csrc_root / "bmg_device_policy.h",
+                csrc_root / "bmg_device_warning.h",
                 csrc_root / "bmg_kernel_policy.h",
                 csrc_root / "device_utils.h",
             ]
@@ -895,6 +1163,25 @@ class ICPXExtension(Extension):
             kernel_root = source_root / "omni_xpu_kernel" / "csrc"
             sources = sorted(kernel_root.glob("*.cpp"))
             depends = sorted(kernel_root.glob("*.h"))
+        depends += [
+            source_root / "policy_codegen.py",
+            source_root
+            / "omni_xpu_kernel"
+            / "policies"
+            / "kernel-policy-v1.json",
+            source_root
+            / "omni_xpu_kernel"
+            / "policies"
+            / "kernel-policy-v1.schema.json",
+        ]
+        depends += sorted(
+            (
+                source_root
+                / "omni_xpu_kernel"
+                / "csrc"
+                / "generated"
+            ).glob("*.h")
+        )
         super().__init__(
             name,
             sources=[source.as_posix() for source in sources],
@@ -916,33 +1203,41 @@ def get_long_description():
     return ""
 
 
-# Extension list. The cute (CUTLASS-SYCL) FMHA is Linux-only and required by
-# default so a normal build cannot silently omit the default attention backend.
-# Set OMNI_XPU_REQUIRE_CUTE=0 explicitly for a core-only build (including
-# Windows, where the CUTE extension is not supported).
+# Extension list. CUTE is required by default on Linux. Windows remains a
+# core-only build unless OMNI_XPU_REQUIRE_CUTE=1 is set explicitly.
 _ext_modules = [
     ICPXExtension("omni_xpu_kernel._C", sourcedir="."),
     ICPXExtension("omni_xpu_kernel.lgrf_uni.lgrf_sdp", sourcedir="."),
 ]
 _cutlass_sycl_root = os.environ.get("CUTLASS_SYCL_ROOT", "")
-_cutlass_sycl_required = os.environ.get("OMNI_XPU_REQUIRE_CUTE", "1") != "0"
+_cutlass_sycl_default = "0" if IS_WINDOWS else "1"
+_cutlass_sycl_required = (
+    os.environ.get("OMNI_XPU_REQUIRE_CUTE", _cutlass_sycl_default) != "0"
+)
 _cutlass_sycl_dirs = ("include", "tools/util/include", "examples/common", "applications")
 _cutlass_sycl_available = bool(_cutlass_sycl_root) and all(
     os.path.isdir(os.path.join(_cutlass_sycl_root, path)) for path in _cutlass_sycl_dirs
 )
-if _cutlass_sycl_required and IS_WINDOWS:
-    raise RuntimeError(
-        "CUTE is required by default but unsupported on Windows; "
-        "set OMNI_XPU_REQUIRE_CUTE=0 for an explicit core-only build"
-    )
 if _cutlass_sycl_required and not _cutlass_sycl_available:
+    requirement = (
+        "CUTE was explicitly enabled on Windows"
+        if IS_WINDOWS
+        else "CUTE is required by default"
+    )
+    opt_out = (
+        "Unset OMNI_XPU_REQUIRE_CUTE on Windows, or set it to 0, for a "
+        "core-only build."
+        if IS_WINDOWS
+        else "Set OMNI_XPU_REQUIRE_CUTE=0 only for an explicit core-only "
+        "build."
+    )
     raise RuntimeError(
-        "CUTE is required by default; set CUTLASS_SYCL_ROOT containing: "
+        requirement + "; set CUTLASS_SYCL_ROOT containing: "
         + ", ".join(_cutlass_sycl_dirs)
         + f"; got {_cutlass_sycl_root!r}"
-        + ". Set OMNI_XPU_REQUIRE_CUTE=0 only for an explicit core-only build."
+        + ". " + opt_out
     )
-if not IS_WINDOWS and _cutlass_sycl_available:
+if _cutlass_sycl_available and (not IS_WINDOWS or _cutlass_sycl_required):
     _ext_modules.append(ICPXExtension("omni_xpu_kernel.cute.cute_fmha_torch", sourcedir="."))
 
 setup(
@@ -968,6 +1263,8 @@ setup(
         "omni_xpu_kernel": [
             ".libs/*.dll",
             ".libs/onednn/*",
+            "policies/*.json",
+            "licenses/*.txt",
         ],
     },
     include_package_data=True,
@@ -976,7 +1273,7 @@ setup(
     python_requires=">=3.9",
     install_requires=[
         f"torch=={BUILD_TORCH_VERSION}",
-        "onednn==" + os.environ.get("OMNI_ONEDNN_PIP_VERSION", "2025.3.0") + "; platform_system == 'Linux' and platform_machine == 'x86_64'",
+        f"onednn=={LINUX_ONEDNN_PACKAGE_VERSION}; platform_system == 'Linux' and platform_machine == 'x86_64'",
     ],
     extras_require={
         "dev": [

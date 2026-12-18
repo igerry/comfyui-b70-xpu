@@ -35,11 +35,21 @@ Example:
     output = int8.int8_linear(x, w_int8, w_scale, convrot=True, convrot_groupsize=256)
 """
 
+import contextlib
 import os
+import sys
 import threading
 from typing import Optional, Tuple
 
 import torch
+
+from .. import _compile_meta as _meta
+
+from .._compile_ops import (
+    compile_op, fake_rowwise, fake_silu_mul, fake_silu_mul_rowwise,
+    fake_swiglu_rowwise, fake_gelu_rowwise, fake_int8_linear,
+    fake_prequantized, fake_w4a8_prequantized, fake_shared_input, fake_rotate_convrot,
+)
 
 from ._reference import (
     quantize_int8_tensorwise as _ref_quantize_int8_tensorwise,
@@ -68,6 +78,54 @@ def _get_native():
         return None
 
 
+_allocation_context_factory = contextlib.nullcontext
+
+
+def set_allocation_context_factory(factory) -> None:
+    """Select the caller context used for persistent ConvRot cache creation."""
+    global _allocation_context_factory
+    if not callable(factory):
+        raise TypeError("allocation context factory must be callable")
+    _allocation_context_factory = factory
+
+
+def _prepare_native_convrot_hadamard(native, exemplar, group_size, *, fp32=False):
+    prepare = getattr(native, "prepare_convrot_hadamard", None)
+    if prepare is None:
+        return False
+    with _allocation_context_factory():
+        prepare(exemplar, group_size, fp32)
+    return True
+
+
+def prepare_convrot_hadamard(exemplar: torch.Tensor, group_size: int = 256,
+                             *, fp32: bool = False) -> bool:
+    """Prepare a persistent native matrix under the caller's allocation context."""
+    native = _get_native()
+    return (native is not None and
+            _prepare_native_convrot_hadamard(native, exemplar, group_size,
+                                             fp32=fp32))
+
+
+def clear_convrot_hadamard_cache(device_index: int) -> int:
+    """Synchronize one XPU device, then release its persistent ConvRot matrices."""
+    if type(device_index) is not int or device_index < 0:
+        raise ValueError("ConvRot cache device index must be nonnegative")
+    native = _get_native()
+    if native is None:
+        return 0
+    clear = getattr(native, "clear_convrot_hadamard_cache", None)
+    if clear is None:
+        raise RuntimeError("native ConvRot cache release is unavailable")
+    torch.xpu.synchronize(device_index)
+    return int(clear(device_index))
+
+
+def _native_rotate_convrot(native, x, group_size):
+    _prepare_native_convrot_hadamard(native, x, group_size)
+    return native.rotate_convrot(x, group_size)
+
+
 def _apply_input_act(
     x: torch.Tensor, input_act: Optional[str]
 ) -> torch.Tensor:
@@ -78,15 +136,140 @@ def _apply_input_act(
     if input_act == "swiglu":
         gate, up = x.chunk(2, dim=-1)
         return torch.nn.functional.silu(gate).mul_(up)
+    if input_act == "situ":
+        hidden, gate = x.chunk(2, dim=-1)
+        gated = gate.div(4.0).tanh_().mul_(4.0).mul_(torch.sigmoid(gate))
+        return hidden.div(25.0).tanh_().mul_(25.0).mul_(gated)
     raise ValueError(
         f"unsupported input_act: {input_act!r} "
-        "(expected one of ['gelu_tanh', 'none', 'swiglu'])"
+        "(expected one of ['gelu_tanh', 'none', 'situ', 'swiglu'])"
     )
 
 
 _h3_swiglu_trace_logged = False
 _h3_low_peak_trace_logged = False
 _h3_low_peak_convrot_trace_logged = False
+_int8_linear_tiling_trace_logged = False
+
+# A single very-large dynamic INT8 matmul keeps its full MxK quantized
+# activation live beside the unavoidable MxN output.  Under resident model
+# weights this can exhaust device memory or Level Zero resources.  Bound each
+# dispatch by its quantized-input plus output span; rowwise quantization makes
+# rows independent, so tiling preserves the quantization and output contracts.
+_INT8_LINEAR_TILING_MIN_QUANTIZED_BYTES = 512 * 1024**2
+_INT8_LINEAR_TILING_MIN_LIVE_BYTES = 2 * 1024**3
+_INT8_LINEAR_TILING_CHUNK_BYTES = 512 * 1024**2
+_INT8_LINEAR_TILING_ROW_ALIGNMENT = 4096
+
+
+def _int8_linear_chunk_rows(
+    input_features: int, output_features: int, element_size: int
+) -> int:
+    """Return a row tile from the operator's per-row live-byte contract."""
+    row_bytes = input_features + 4 + output_features * element_size
+    rows = max(1, _INT8_LINEAR_TILING_CHUNK_BYTES // row_bytes)
+    if rows >= _INT8_LINEAR_TILING_ROW_ALIGNMENT:
+        rows = (
+            rows // _INT8_LINEAR_TILING_ROW_ALIGNMENT
+            * _INT8_LINEAR_TILING_ROW_ALIGNMENT
+        )
+    return rows
+
+
+def _can_tile_int8_linear(
+    x: torch.Tensor,
+    native,
+    weight: torch.Tensor,
+    out_dtype: torch.dtype,
+) -> bool:
+    """Select bounded row tiling from the operator contract, not model identity."""
+    if (
+        native is None
+        or not hasattr(native, "quantize_int8_rowwise_fused")
+        or not hasattr(native, "int8_linear_prequantized_out")
+        or not isinstance(x, torch.Tensor)
+        or x.device.type != "xpu"
+        or x.dtype not in (torch.float16, torch.bfloat16)
+        or x.ndim < 1
+        or x.shape[-1] <= 0
+        or x.requires_grad
+        or not isinstance(weight, torch.Tensor)
+        or weight.ndim != 2
+        or weight.shape[0] <= 0
+        or weight.shape[1] != x.shape[-1]
+        or weight.device != x.device
+        or weight.dtype != torch.int8
+        or out_dtype not in (torch.float32, torch.float16, torch.bfloat16)
+    ):
+        return False
+    element_size = 4 if out_dtype == torch.float32 else 2
+    rows = x.numel() // x.shape[-1]
+    chunk_rows = _int8_linear_chunk_rows(
+        x.shape[-1], weight.shape[0], element_size
+    )
+    quantized_activation_bytes = rows * (x.shape[-1] + 4)
+    output_bytes = rows * weight.shape[0] * element_size
+    return bool(
+        rows > chunk_rows
+        and quantized_activation_bytes
+        >= _INT8_LINEAR_TILING_MIN_QUANTIZED_BYTES
+        and quantized_activation_bytes + output_bytes
+        >= _INT8_LINEAR_TILING_MIN_LIVE_BYTES
+    )
+
+
+def _tile_int8_linear(
+    x: torch.Tensor,
+    native,
+    weight: torch.Tensor,
+    weight_scale: torch.Tensor,
+    bias: Optional[torch.Tensor],
+    out_dtype: torch.dtype,
+    dtype_code: int,
+) -> torch.Tensor:
+    """Quantize and project independent row tiles into one final output."""
+    global _int8_linear_tiling_trace_logged
+
+    input_shape = tuple(x.shape)
+    rows = x.numel() // x.shape[-1]
+    output_features = weight.shape[0]
+    element_size = 4 if out_dtype == torch.float32 else 2
+    chunk_rows = _int8_linear_chunk_rows(
+        x.shape[-1], output_features, element_size
+    )
+    x_2d = x.reshape(rows, x.shape[-1])
+    output_2d = torch.empty(
+        (rows, output_features), device=x.device, dtype=out_dtype
+    )
+    for start in range(0, rows, chunk_rows):
+        stop = min(start + chunk_rows, rows)
+        chunk = x_2d[start:stop].contiguous()
+        x_int8, x_scale = native.quantize_int8_rowwise_fused(chunk)
+        output_chunk = output_2d[start:stop]
+        native.int8_linear_prequantized_out(
+            x_int8,
+            x_scale,
+            weight,
+            weight_scale,
+            bias,
+            dtype_code,
+            output_chunk,
+        )
+        del output_chunk, x_scale, x_int8, chunk
+
+    if (
+        not _int8_linear_tiling_trace_logged
+        and os.environ.get("OMNIXPU_INT8_TILING_TRACE") == "1"
+    ):
+        print(
+            "[OmniXPU] bounded int8_linear: "
+            f"input={input_shape} output_features={output_features} "
+            f"chunk_rows={chunk_rows}",
+            flush=True,
+        )
+        _int8_linear_tiling_trace_logged = True
+
+    return output_2d.reshape(*input_shape[:-1], output_features)
 
 # The failing 720-class/15s allocation is a single 2.671 GiB BF16 H3 SwiGLU
 # output.  Keep established shorter sequences on the faster whole-tensor route
@@ -113,7 +296,7 @@ _CONVROT_SPLIT = int(os.environ.get("OMNIXPU_CONVROT_SPLIT", "16"))
 def _quantize_convrot_fused(x, native, convrot_groupsize):
     if _CONVROT_SPLIT > 0 and hasattr(native, "quantize_int8_convrot_fused_split"):
         return native.quantize_int8_convrot_fused_split(x, convrot_groupsize, _CONVROT_SPLIT)
-    return _quantize_convrot_fused(x, native, convrot_groupsize)
+    return native.quantize_int8_convrot_fused(x, convrot_groupsize)
 
 
 def _can_quantize_convrot_fused(x, native, convrot_groupsize):
@@ -273,7 +456,7 @@ def _stream_h3_swiglu_int8_linear(
             rotated = None
             x_int8, x_scale = _quantize_convrot_fused(activated, native, 256)
         else:
-            rotated = native.rotate_convrot(activated, 256)
+            rotated = _native_rotate_convrot(native, activated, 256)
             x_int8, x_scale = native.quantize_int8_rowwise_fused(rotated)
         output_chunk = output[start:stop]
         native.int8_linear_prequantized_out(
@@ -375,7 +558,7 @@ def _stream_h3_convrot_int8_linear(
             rotated = None
             x_int8, x_scale = _quantize_convrot_fused(chunk, native, 256)
         else:
-            rotated = native.rotate_convrot(chunk, 256)
+            rotated = _native_rotate_convrot(native, chunk, 256)
             x_int8, x_scale = native.quantize_int8_rowwise_fused(rotated)
         output_chunk = output[start:stop]
         native.int8_linear_prequantized_out(
@@ -696,7 +879,7 @@ def _quantize_krea2_int8_convrot(
         return x_int8, x_scale
 
     _clear_krea2_activation_cache()
-    rotated = native.rotate_convrot(x, 256)
+    rotated = _native_rotate_convrot(native, x, 256)
     x_int8, x_scale = native.quantize_int8_rowwise_fused(rotated)
     _krea2_activation_cache.key = key
     _krea2_activation_cache.input = x
@@ -709,6 +892,22 @@ def _quantize_krea2_int8_convrot(
 # =============================================================================
 # Public API — dispatch to native or fallback to reference
 # =============================================================================
+
+
+@compile_op("quantize_int8_tensorwise", _meta.tensorwise)
+def _quantize_tensorwise(
+    x: torch.Tensor, stochastic_rounding: int = 0,
+) -> Tuple[torch.Tensor, torch.Tensor]:
+    return quantize_int8_tensorwise(x, None, stochastic_rounding)
+
+
+@compile_op("quantize_int8_tensorwise_scaled", _meta.tensorwise_scaled)
+def _quantize_tensorwise_scaled(
+    x: torch.Tensor, scale: torch.Tensor, stochastic_rounding: int = 0,
+) -> torch.Tensor:
+    # Only q is returned across the opaque boundary. The public wrapper retains
+    # the native scale's alias/conversion semantics with ordinary Torch ops.
+    return quantize_int8_tensorwise(x, scale, stochastic_rounding)[0]
 
 
 def quantize_int8_tensorwise(
@@ -728,12 +927,23 @@ def quantize_int8_tensorwise(
             - quantized_int8: INT8 tensor with same shape
             - scale: Scalar float32 tensor
     """
+    if torch.compiler.is_compiling():
+        if scale is None:
+            return torch.ops.omni_xpu.quantize_int8_tensorwise(x, stochastic_rounding)
+        output_scale = scale.to(device=x.device, dtype=torch.float32)
+        if stochastic_rounding <= 0 and x.dtype in (torch.float16, torch.bfloat16, torch.float32):
+            output_scale = output_scale.contiguous()
+        quantized = torch.ops.omni_xpu.quantize_int8_tensorwise_scaled(
+            x, output_scale, stochastic_rounding
+        )
+        return quantized, output_scale
     native = _get_native()
     if native is not None and hasattr(native, "quantize_int8_tensorwise"):
         return native.quantize_int8_tensorwise(x, scale, stochastic_rounding)
     return _ref_quantize_int8_tensorwise(x, scale, stochastic_rounding)
 
 
+@compile_op("quantize_int8_rowwise", fake_rowwise)
 def quantize_int8_rowwise(
     x: torch.Tensor,
     stochastic_rounding: int = 0,
@@ -749,6 +959,8 @@ def quantize_int8_rowwise(
             - quantized_int8: INT8 tensor with same shape
             - scales: Float32 tensor [..., 1] with per-row scales
     """
+    if torch.compiler.is_compiling():
+        return torch.ops.omni_xpu.quantize_int8_rowwise(x, stochastic_rounding)
     native = _get_native()
     if native is not None:
         # The fused hot path covers deterministic FP32/FP16/BF16 rowwise input.
@@ -765,6 +977,7 @@ def quantize_int8_rowwise(
     return _ref_quantize_int8_rowwise(x, stochastic_rounding)
 
 
+@compile_op("fused_silu_mul_quantize_rowwise", fake_silu_mul_rowwise)
 def fused_silu_mul_quantize_rowwise(
     x1: torch.Tensor,
     x2: torch.Tensor,
@@ -775,16 +988,21 @@ def fused_silu_mul_quantize_rowwise(
     returned quantized tensor and row scales can be passed directly to
     :func:`int8_linear_prequantized`.
     """
+    if torch.compiler.is_compiling():
+        return torch.ops.omni_xpu.fused_silu_mul_quantize_rowwise(x1, x2)
     native = _get_native()
     if native is not None and hasattr(native, "fused_silu_mul_quantize_rowwise"):
         return native.fused_silu_mul_quantize_rowwise(x1, x2)
     return _ref_fused_silu_mul_quantize_rowwise(x1, x2)
 
 
+@compile_op("fused_swiglu_quantize_rowwise", fake_swiglu_rowwise)
 def fused_swiglu_quantize_rowwise(
     input: torch.Tensor,
 ) -> Tuple[torch.Tensor, torch.Tensor]:
     """Fuse concatenated ``[gate | up]`` SwiGLU with rowwise INT8 quantization."""
+    if torch.compiler.is_compiling():
+        return torch.ops.omni_xpu.fused_swiglu_quantize_rowwise(input)
     if input.shape[-1] <= 0 or input.shape[-1] % 2:
         raise ValueError("SwiGLU input last dimension must be positive and even")
     native = _get_native()
@@ -794,10 +1012,13 @@ def fused_swiglu_quantize_rowwise(
     return _ref_fused_silu_mul_quantize_rowwise(gate, up)
 
 
+@compile_op("fused_gelu_tanh_quantize_rowwise", fake_gelu_rowwise)
 def fused_gelu_tanh_quantize_rowwise(
     input: torch.Tensor,
 ) -> Tuple[torch.Tensor, torch.Tensor]:
     """Fuse tanh-approximate GELU with rowwise INT8 quantization."""
+    if torch.compiler.is_compiling():
+        return torch.ops.omni_xpu.fused_gelu_tanh_quantize_rowwise(input)
     if input.shape[-1] <= 0:
         raise ValueError("GELU input last dimension must be positive")
     native = _get_native()
@@ -807,6 +1028,7 @@ def fused_gelu_tanh_quantize_rowwise(
     return quantize_int8_rowwise(activated)
 
 
+@compile_op("fused_silu_mul", fake_silu_mul)
 def fused_silu_mul(
     x1: torch.Tensor,
     x2: torch.Tensor,
@@ -817,12 +1039,15 @@ def fused_silu_mul(
     ConvRot: it removes the separate SiLU allocation while preserving the
     existing optimized transform implementation.
     """
+    if torch.compiler.is_compiling():
+        return torch.ops.omni_xpu.fused_silu_mul(x1, x2)
     native = _get_native()
     if native is not None and hasattr(native, "fused_silu_mul"):
         return native.fused_silu_mul(x1, x2)
     return _ref_fused_silu_mul(x1, x2)
 
 
+@compile_op("dequantize_int8_simple", _meta.int8_dequantize)
 def dequantize_int8_simple(
     q: torch.Tensor,
     scale: torch.Tensor,
@@ -836,12 +1061,15 @@ def dequantize_int8_simple(
     Returns:
         Dequantized float32 tensor.
     """
+    if torch.compiler.is_compiling():
+        return torch.ops.omni_xpu.dequantize_int8_simple(q, scale)
     native = _get_native()
     if native is not None and hasattr(native, "dequantize_int8_simple"):
         return native.dequantize_int8_simple(q, scale)
     return _ref_dequantize_int8_simple(q, scale)
 
 
+@compile_op("dequantize_int8_simple_dtype", _meta.int8_dequantize_dtype)
 def dequantize_int8_simple_dtype(
     q: torch.Tensor,
     scale: torch.Tensor,
@@ -857,6 +1085,8 @@ def dequantize_int8_simple_dtype(
     Returns:
         Dequantized tensor in specified dtype.
     """
+    if torch.compiler.is_compiling():
+        return torch.ops.omni_xpu.dequantize_int8_simple_dtype(q, scale, out_dtype)
     native = _get_native()
     if native is not None and hasattr(native, "dequantize_int8_simple_dtype"):
         _dtype_to_code = {torch.float32: 0, torch.float16: 1, torch.bfloat16: 2}
@@ -868,6 +1098,7 @@ def dequantize_int8_simple_dtype(
     return _ref_dequantize_int8_simple_dtype(q, scale, out_dtype)
 
 
+@compile_op("mm_int8", _meta.int8_mm)
 def mm_int8(
     a: torch.Tensor,
     b: torch.Tensor,
@@ -883,12 +1114,15 @@ def mm_int8(
     Returns:
         INT32 tensor [M, N] with accumulated dot products.
     """
+    if torch.compiler.is_compiling():
+        return torch.ops.omni_xpu.mm_int8(a, b)
     native = _get_native()
     if native is not None and hasattr(native, "mm_int8"):
         return native.mm_int8(a, b)
     return _ref_mm_int8(a, b)
 
 
+@compile_op("int8_linear", fake_int8_linear)
 def int8_linear(
     x: torch.Tensor,
     weight: torch.Tensor,
@@ -912,17 +1146,20 @@ def int8_linear(
         out_dtype: Output dtype (defaults to x.dtype).
         convrot: If True, apply online activation rotation before quantization.
         convrot_groupsize: Group size for Hadamard rotation (must be power of 4).
-        input_act: Optional ``gelu_tanh`` or ``swiglu`` activation applied before
-            activation quantization. SwiGLU consumes concatenated ``[gate | up]``
-            halves and therefore halves the input width.
+        input_act: Optional ``gelu_tanh``, ``swiglu`` or ``situ`` activation
+            applied before activation quantization. SwiGLU consumes concatenated
+            ``[gate | up]`` halves; SiTU consumes ``[hidden | gate]`` halves.
+            Both gated activations halve the input width.
 
     Returns:
         Result tensor [..., N] in out_dtype.
     """
+    if torch.compiler.is_compiling():
+        return torch.ops.omni_xpu.int8_linear(x, weight, weight_scale, bias, out_dtype, convrot, convrot_groupsize, input_act)
     if out_dtype is None:
         out_dtype = x.dtype
-    width = 2 if input_act == "swiglu" else 1
-    if input_act not in (None, "none", "gelu_tanh", "swiglu"):
+    width = 2 if input_act in ("swiglu", "situ") else 1
+    if input_act not in (None, "none", "gelu_tanh", "swiglu", "situ"):
         _apply_input_act(x, input_act)
     if x.shape[-1] != weight.shape[-1] * width:
         raise ValueError(
@@ -936,6 +1173,22 @@ def int8_linear(
             torch.float16: 1,
             torch.bfloat16: 2,
         }.get(out_dtype, 2)
+        if (input_act == "situ" and x.dtype in (torch.float16, torch.bfloat16)
+                and 0 < x.shape[-1] // 2 <= 8192
+                and (not convrot or convrot_groupsize in (64, 256))
+                and (not convrot or x.shape[-1] // 2 % convrot_groupsize == 0)
+                and hasattr(native, "int8_linear_prequantized")):
+            from .. import kitchen
+
+            if kitchen.supports_gated_quantize_int8():
+                _clear_krea2_activation_cache()
+                _clear_bmg_qkv_activation_cache()
+                quantized, scale = kitchen.gated_quantize_int8(
+                    x, input_act, convrot_groupsize if convrot else 0,
+                )
+                return native.int8_linear_prequantized(
+                    quantized, scale, weight, weight_scale, bias, dtype_code,
+                )
         if (
             input_act == "swiglu"
             and not convrot
@@ -1008,8 +1261,21 @@ def int8_linear(
                 weight_scale,
                 dtype_code,
             )
+        swiglu_fusion_input = x
+        swiglu_output_shape = None
+        if (
+            input_act == "swiglu"
+            and x.ndim == 3
+            and x.shape[-1] > 0
+            and x.is_contiguous()
+            # Native packed row offsets use int32 before splitting gate/up.
+            and x.numel() <= 2**31 - 1
+            and x.shape[-1] <= 2**31 - 1
+        ):
+            swiglu_fusion_input = x.view(-1, x.shape[-1])
+            swiglu_output_shape = (*x.shape[:-1], x.shape[-1] // 2)
         if _can_fuse_h3_swiglu(
-            x,
+            swiglu_fusion_input,
             native,
             weight,
             convrot,
@@ -1021,14 +1287,22 @@ def int8_linear(
                 and hasattr(native, "quantize_int8_convrot_silu_mul_split")
                 and bias is None
             ):
-                # fc2 producer fusion: SiLU*mul + rotate + quantize in one pass
+                # b70 fc2 producer fusion: SiLU*mul + rotate + quantize in one pass.
+                # Clear the cached activations like every other returning path.
+                _clear_krea2_activation_cache()
+                _clear_bmg_qkv_activation_cache()
                 x_int8, x_scale = native.quantize_int8_convrot_silu_mul_split(
-                    x, convrot_groupsize, _CONVROT_SPLIT
+                    swiglu_fusion_input, convrot_groupsize, _CONVROT_SPLIT
                 )
-                return native.int8_linear_prequantized(
+                out = native.int8_linear_prequantized(
                     x_int8, x_scale, weight, weight_scale, bias, dtype_code
                 )
-            x = _apply_h3_swiglu_exact(x, native)
+                if swiglu_output_shape is not None:
+                    out = out.view(*swiglu_output_shape[:-1], out.shape[-1])
+                return out
+            x = _apply_h3_swiglu_exact(swiglu_fusion_input, native)
+            if swiglu_output_shape is not None:
+                x = x.view(swiglu_output_shape)
         else:
             x = _apply_input_act(x, input_act)
         if _can_cache_krea2_int8_convrot(
@@ -1086,6 +1360,15 @@ def int8_linear(
                 bias,
                 dtype_code,
             )
+        # b70: the fused rotate+quantize route below admits only 2-D input. Qwen-Image 2.1,
+        # Krea-2 and Music 3 call with (B, N, K). Flatten here, after the exact-shape 3-D
+        # routes above (Krea-2 (1, 4192, 6144), g16 3360) have had their chance, and restore
+        # the leading dims on return. Kitchen 0.2.37 did this one level up (2026-10-09:
+        # Q21 INT8 11.6 -> 10.3 s, Krea-2 7.4 -> 6.9 s); there it would hide the 3-D routes.
+        lead_shape = None
+        if x.ndim > 2 and x.is_contiguous():
+            lead_shape = x.shape[:-1]
+            x = x.reshape(-1, x.shape[-1])
         # Rotate through the native cached Hadamard-matrix implementation.
         if convrot:
             if x.shape[-1] % convrot_groupsize != 0:
@@ -1095,19 +1378,32 @@ def int8_linear(
                 )
             if _can_quantize_convrot_fused(x, native, convrot_groupsize):
                 x_int8, x_scale = _quantize_convrot_fused(x, native, convrot_groupsize)
-                return native.int8_linear_prequantized(
+                out = native.int8_linear_prequantized(
                     x_int8, x_scale, weight, weight_scale, bias, dtype_code
                 )
+                return out if lead_shape is None else out.reshape(*lead_shape, out.shape[-1])
             if hasattr(native, "rotate_convrot"):
-                x = native.rotate_convrot(x, convrot_groupsize)
+                x = _native_rotate_convrot(native, x, convrot_groupsize)
             else:
                 from ._reference import _build_hadamard, _rotate_activation
 
                 h = _build_hadamard(convrot_groupsize, device=x.device, dtype=x.dtype)
                 x = _rotate_activation(x, h, convrot_groupsize)
-        return native.int8_linear(
-            x, weight, weight_scale, bias, dtype_code, False, convrot_groupsize
-        )
+        if _can_tile_int8_linear(x, native, weight, out_dtype):
+            out = _tile_int8_linear(
+                x,
+                native,
+                weight,
+                weight_scale,
+                bias,
+                out_dtype,
+                dtype_code,
+            )
+        else:
+            out = native.int8_linear(
+                x, weight, weight_scale, bias, dtype_code, False, convrot_groupsize
+            )
+        return out if lead_shape is None else out.reshape(*lead_shape, out.shape[-1])
     _clear_krea2_activation_cache()
     _clear_bmg_qkv_activation_cache()
     x = _apply_input_act(x, input_act)
@@ -1116,6 +1412,7 @@ def int8_linear(
     )
 
 
+@compile_op("int8_linear_prequantized", fake_prequantized)
 def int8_linear_prequantized(
     x_int8: torch.Tensor,
     x_scale: torch.Tensor,
@@ -1141,6 +1438,8 @@ def int8_linear_prequantized(
     Returns:
         Result tensor [..., N] in out_dtype.
     """
+    if torch.compiler.is_compiling():
+        return torch.ops.omni_xpu.int8_linear_prequantized(x_int8, x_scale, weight, weight_scale, bias, out_dtype)
     dtype_code = {
         torch.float32: 0,
         torch.float16: 1,
@@ -1174,6 +1473,50 @@ def int8_linear_prequantized(
     )
 
 
+def supports_w4a8_linear_prequantized() -> bool:
+    """Whether the loaded core can consume grouped packed W4 weights directly."""
+    native = _get_native()
+    return native is not None and hasattr(native, "w4a8_linear_prequantized")
+
+
+@compile_op("w4a8_linear_prequantized", fake_w4a8_prequantized)
+def w4a8_linear_prequantized(
+    x_int8: torch.Tensor,
+    x_scale: torch.Tensor,
+    packed: torch.Tensor,
+    relative_scale: torch.Tensor,
+    channel_scale: torch.Tensor,
+    codebook: Optional[torch.Tensor] = None,
+    bias: Optional[torch.Tensor] = None,
+    group_size: int = 16,
+    out_dtype: torch.dtype = torch.bfloat16,
+) -> torch.Tensor:
+    """Compute a grouped W4A8 linear without materializing the decoded weight.
+
+    Each nibble is decoded, multiplied by its group scale, rounded ties-to-even
+    and clamped to [-127, 127] before the integer dot product. The existing INT8
+    scale-back path supplies output scaling, dtype conversion and bias.
+    """
+    if torch.compiler.is_compiling():
+        return torch.ops.omni_xpu.w4a8_linear_prequantized(
+            x_int8, x_scale, packed, relative_scale, channel_scale,
+            codebook, bias, group_size, out_dtype,
+        )
+    dtype_code = {torch.float32: 0, torch.float16: 1, torch.bfloat16: 2}.get(out_dtype)
+    if dtype_code is None:
+        raise ValueError(f"Unsupported W4A8 output dtype: {out_dtype}")
+    native = _get_native()
+    if native is None or not hasattr(native, "w4a8_linear_prequantized"):
+        raise RuntimeError("native packed W4A8 linear is unavailable")
+    _clear_krea2_activation_cache()
+    _clear_bmg_qkv_activation_cache()
+    return native.w4a8_linear_prequantized(
+        x_int8, x_scale, packed, relative_scale, channel_scale,
+        codebook, bias, group_size, dtype_code,
+    )
+
+
+@compile_op("int8_linear_shared_input", fake_shared_input)
 def int8_linear_shared_input(
     x: torch.Tensor,
     weight1: torch.Tensor,
@@ -1191,6 +1534,8 @@ def int8_linear_shared_input(
     ConvRot, when requested, is also applied once and therefore must be shared
     by both weights.
     """
+    if torch.compiler.is_compiling():
+        return torch.ops.omni_xpu.int8_linear_shared_input(x, weight1, weight_scale1, weight2, weight_scale2, bias1, bias2, out_dtype, convrot, convrot_groupsize)
     _clear_krea2_activation_cache()
     _clear_bmg_qkv_activation_cache()
     if out_dtype is None:
@@ -1238,7 +1583,7 @@ def int8_linear_shared_input(
                     f"input features {x.shape[-1]}"
                 )
             if hasattr(native, "rotate_convrot"):
-                x = native.rotate_convrot(x, convrot_groupsize)
+                x = _native_rotate_convrot(native, x, convrot_groupsize)
             else:
                 from ._reference import _build_hadamard, _rotate_activation
 
@@ -1271,18 +1616,21 @@ def int8_linear_shared_input(
     )
 
 
+@compile_op("rotate_convrot", fake_rotate_convrot)
 def rotate_convrot(
     x: torch.Tensor,
     group_size: int = 256,
 ) -> torch.Tensor:
     """Apply the online groupwise Hadamard activation rotation."""
+    if torch.compiler.is_compiling():
+        return torch.ops.omni_xpu.rotate_convrot(x, group_size)
     if x.shape[-1] % group_size != 0:
         raise ValueError(
             f"features {x.shape[-1]} not divisible by group_size {group_size}"
         )
     native = _get_native()
     if native is not None and hasattr(native, "rotate_convrot"):
-        return native.rotate_convrot(x, group_size)
+        return _native_rotate_convrot(native, x, group_size)
 
     from ._reference import _build_hadamard, _rotate_activation
 
@@ -1290,6 +1638,7 @@ def rotate_convrot(
     return _rotate_activation(x, h, group_size)
 
 
+@compile_op("quantize_int8_convrot_weight", _meta.convrot_quantize)
 def quantize_int8_convrot_weight(
     weight: torch.Tensor,
     group_size: int = 256,
@@ -1305,18 +1654,22 @@ def quantize_int8_convrot_weight(
     Returns:
         Tuple of (rotated_quantized_weight_int8, per_row_scales).
     """
+    if torch.compiler.is_compiling():
+        return torch.ops.omni_xpu.quantize_int8_convrot_weight(weight, group_size, stochastic_rounding)
     if weight.shape[-1] % group_size != 0:
         raise ValueError(
             f"input features {weight.shape[-1]} not divisible by group_size {group_size}"
         )
     native = _get_native()
     if native is not None and hasattr(native, "quantize_int8_convrot_weight"):
+        _prepare_native_convrot_hadamard(native, weight, group_size)
         return native.quantize_int8_convrot_weight(
             weight, group_size, stochastic_rounding
         )
     return _ref_quantize_int8_convrot_weight(weight, group_size, stochastic_rounding)
 
 
+@compile_op("dequantize_int8_convrot_weight", _meta.convrot_dequantize)
 def dequantize_int8_convrot_weight(
     q: torch.Tensor,
     scale: torch.Tensor,
@@ -1332,8 +1685,11 @@ def dequantize_int8_convrot_weight(
     Returns:
         Dequantized weight tensor in float32.
     """
+    if torch.compiler.is_compiling():
+        return torch.ops.omni_xpu.dequantize_int8_convrot_weight(q, scale, group_size)
     native = _get_native()
     if native is not None and hasattr(native, "dequantize_int8_convrot_weight"):
+        _prepare_native_convrot_hadamard(native, q, group_size, fp32=True)
         return native.dequantize_int8_convrot_weight(q, scale, group_size)
     return _ref_dequantize_int8_convrot_weight(q, scale, group_size)
 
@@ -1345,6 +1701,21 @@ def int8_cache_clear() -> None:
     native = _get_native()
     if native is not None and hasattr(native, "int8_cache_clear"):
         native.int8_cache_clear()
+
+
+def release_onednn_int8_cache() -> int:
+    """Flush linked oneDNN primitive state after all XPU work has stopped."""
+    if sys.platform != "linux":
+        raise RuntimeError("oneDNN INT8 cache release is Linux-only")
+    native = _get_native()
+    release = getattr(native, "release_onednn_int8_cache", None)
+    if release is None:
+        raise RuntimeError("native oneDNN INT8 cache release is unavailable")
+    for device_index in range(torch.xpu.device_count()):
+        torch.xpu.synchronize(device_index)
+    _clear_krea2_activation_cache()
+    _clear_bmg_qkv_activation_cache()
+    return int(release())
 
 
 def int8_cache_stats() -> dict:
@@ -1368,10 +1739,16 @@ __all__ = [
     "mm_int8",
     "int8_linear",
     "int8_linear_prequantized",
+    "w4a8_linear_prequantized",
+    "supports_w4a8_linear_prequantized",
     "int8_linear_shared_input",
     "rotate_convrot",
+    "prepare_convrot_hadamard",
+    "clear_convrot_hadamard_cache",
+    "set_allocation_context_factory",
     "quantize_int8_convrot_weight",
     "dequantize_int8_convrot_weight",
     "int8_cache_clear",
+    "release_onednn_int8_cache",
     "int8_cache_stats",
 ]
