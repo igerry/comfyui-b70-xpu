@@ -2,11 +2,13 @@
 
 ### Resources
 
-- **Docker Image**: [gerrywang/comfyui-b70-xpu:0.2.0-b1](https://hub.docker.com/r/gerrywang/comfyui-b70-xpu/tags) (`sha256:0c8e43500d16ade5998928bf3c2ef0e30d74490972c57141701d67adb717743d`)
+- **Docker Image**: [gerrywang/comfyui-b70-xpu:0.2.0-b1](https://hub.docker.com/r/gerrywang/comfyui-b70-xpu/tags) (`sha256:62f2e0754735ae7f77f678955e6ee2af8f21544d597b2f55cdf4f16382bb8bf6`)
 - **Source build**: `cd omni && bash build.sh` → `comfyui-b70-xpu:0.2.0-b1-comfyui-bmg`
 - **Base image**: [intel/llm-scaler-omni:0.2.0-b3](https://hub.docker.com/r/intel/llm-scaler-omni/tags)
 - **Image size**: 10.7 GB in 32 layers (each at most 640 MB, except two single libraries of 1269 MB and 914 MB); 4.2 GB to download
-- **Source**: commit `9105a29` (the image label `SOURCE_REVISION` reads `unknown`; the image was built from that tree before it was committed)
+- **Source**: commit `5c58e20` (the image label `SOURCE_REVISION` reads the same)
+- **Re-published on 2026-12-18** under the same tag, with two Wusong Studio fixes (below). The first push
+  (`sha256:0c8e4350…743d`, source `9105a29`) is replaced; `docker pull` again to get the fixes.
 - **Tested on**: one Intel Arc Pro B70 (32 GB, 230 W); the benchmark suite was run both bare-metal and inside the image
 
 ### What’s new
@@ -49,9 +51,14 @@
   * INT8 for 3-D inputs restored after Intel's exact-shape routes (bit-identical, up to 30% faster per GEMM).
   * Music 3 under DynamicVRAM fell back to the unfused path; fixed (new seed 56.9 → 51.7 s).
   * H3's INT8 ConvRot text encoder is on by default, as in Intel's image.
+  * Wusong Studio: under ComfyUI 0.49 the streamed draft of the prompt expansion did not show (the text
+    arrives without a prompt id); it is now routed to the one job running.
+  * Wusong Studio: an expansion that comes back without its section labels (1 in 4 reference-video takes)
+    is redrawn once with the next seed instead of failing the job.
 
 * **Image**
   * Final image `FROM scratch` in 32 capped layers, so a dropped connection costs one small layer.
+  * The README screenshots under `webui/assets` are left out of the image.
   * The validator checks the runtime providers, the DynamicVRAM allocator preload, the custom nodes
     and the studio, besides the kernels and the GPU path (41 checks).
 

@@ -193,6 +193,11 @@ configuration: DynamicVRAM with `--async-offload 2 --force-non-blocking`.
   file cache), and Krea-2 bf16 first run 30.6 s. Wusong Studio, 9 jobs, all finished; time per job from submit
   to result, prompt expansion included: H3 video 5 s 480p 93 – 105 s, reference video 107 s, H3-Image 1K
   69 – 319 s, 2K 248 s, Music 3 60 s song 218 s, ACE 30 s song 111 s.
+- **Re-published build** (12-18, same tag): rebuilt with two Wusong Studio fixes, without the README screenshots, and nothing changed in
+  the model stack, then tested again in the container at 256 GB: validator 41 of 41; the full suite 42 of 42,
+  single run each (H3 new prompt 64.7 s, Music 3 INT8 new seed 52.0 / 51.8 s, ACE new song 162.4 / 169.1 s);
+  Wusong Studio 9 of 9; with DynamicVRAM off, H3, Krea-2 INT8 and Qwen-Image 2.1 INT8 ran. The 64 GB run
+  above was on the first build.
 - Routing counters over the whole suite: runtime providers active, Kitchen XPU backend with 51
   capabilities; attention: 21,790 calls to the CUTE kernel and 22,552 to PyTorch's path (mostly
   batch sizes the kernel does not take: 4, 58, 2); Music 3 fused GLU 8,640 (INT8) and 4,320 fp16
