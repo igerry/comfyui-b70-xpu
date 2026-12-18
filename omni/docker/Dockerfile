@@ -166,6 +166,7 @@ COPY tools/ /llm/tools/
 COPY benchmarks/ /llm/benchmarks/
 RUN chmod +x /llm/entrypoints/*.sh \
  && find /llm/webui -name __pycache__ -prune -exec rm -rf {} + \
+ && rm -rf /llm/webui/assets \
  && mkdir -p /llm/manifests /data/input /data/output /data/user /models/host \
  && ${B70_VENV}/bin/pip freeze > /llm/manifests/comfyui-b70-python-freeze.txt \
  && rm -f /tmp/constraints.txt /tmp/requirements.txt /tmp/*.patch
