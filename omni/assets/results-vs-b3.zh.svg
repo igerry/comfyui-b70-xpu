@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="1132" viewBox="0 0 880 1132" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei','Noto Sans CJK SC',Helvetica,Arial,sans-serif" role="img" aria-label="官方 0.2.0-b3 对比本仓库，同一张卡">
+<text x="0" y="24" font-size="18" font-weight="600" fill="#768390">官方 0.2.0-b3 对比本仓库，同一张卡</text>
+<text x="0" y="46" font-size="13" fill="#768390">每个任务的秒数，越短越好 · 一张 Arc Pro B70 · 裸机，三轮中位数 · 每一对按自己的基线缩放</text>
+<rect x="0" y="60" width="12" height="12" rx="2" fill="#8b949e"/>
+<text x="18" y="71" font-size="13" fill="#768390">intel/llm-scaler-omni:0.2.0-b3</text>
+<rect x="420" y="60" width="12" height="12" rx="2" fill="#2f81f7"/>
+<text x="438" y="71" font-size="13" fill="#768390">comfyui-b70-xpu 0.2.0-b1</text>
+<text x="0" y="108" font-size="13" font-weight="700" fill="#768390" letter-spacing="0.5">更快</text>
+<line x1="0" y1="116" x2="880" y2="116" stroke="#8b949e" stroke-opacity="0.35"/>
+<text x="0" y="140" font-size="14" font-weight="600" fill="#768390">MiniMax H3，换提示词</text>
+<text x="0" y="158" font-size="12" fill="#768390">图生视频，480×864，124 帧</text>
+<rect x="290" y="126" width="400.0" height="17" rx="3" fill="#8b949e"/>
+<text x="698.0" y="139" font-size="13" fill="#768390">69.9 s</text>
+<rect x="290" y="147" width="388.0" height="17" rx="3" fill="#2f81f7"/>
+<text x="686.0" y="160" font-size="13" font-weight="600" fill="#2f81f7">67.8 s</text>
+<text x="880" y="151" font-size="16" font-weight="700" fill="#3fb950" text-anchor="end">−3%</text>
+<text x="0" y="202" font-size="14" font-weight="600" fill="#768390">MiniMax H3，INT8 VAE，换提示词</text>
+<text x="0" y="220" font-size="12" fill="#768390">同上，视频 VAE 用 INT8</text>
+<rect x="290" y="188" width="400.0" height="17" rx="3" fill="#8b949e"/>
+<text x="698.0" y="201" font-size="13" fill="#768390">67.0 s</text>
+<rect x="290" y="209" width="386.3" height="17" rx="3" fill="#2f81f7"/>
+<text x="684.3" y="222" font-size="13" font-weight="600" fill="#2f81f7">64.7 s</text>
+<text x="880" y="213" font-size="16" font-weight="700" fill="#3fb950" text-anchor="end">−3%</text>
+<text x="0" y="264" font-size="14" font-weight="600" fill="#768390">MiniMax H3，只换种子</text>
+<text x="0" y="282" font-size="12" fill="#768390">提示词不变</text>
+<rect x="290" y="250" width="400.0" height="17" rx="3" fill="#8b949e"/>
+<text x="698.0" y="263" font-size="13" fill="#768390">58.9 s</text>
+<rect x="290" y="271" width="384.4" height="17" rx="3" fill="#2f81f7"/>
+<text x="682.4" y="284" font-size="13" font-weight="600" fill="#2f81f7">56.6 s</text>
+<text x="880" y="275" font-size="16" font-weight="700" fill="#3fb950" text-anchor="end">−4%</text>
+<text x="0" y="326" font-size="14" font-weight="600" fill="#768390">MiniMax Music 3，fp16</text>
+<text x="0" y="344" font-size="12" fill="#768390">两分钟，换种子</text>
+<rect x="290" y="312" width="400.0" height="17" rx="3" fill="#8b949e"/>
+<text x="698.0" y="325" font-size="13" fill="#768390">85.7 s</text>
+<rect x="290" y="333" width="356.1" height="17" rx="3" fill="#2f81f7"/>
+<text x="654.1" y="346" font-size="13" font-weight="600" fill="#2f81f7">76.3 s</text>
+<text x="880" y="337" font-size="16" font-weight="700" fill="#3fb950" text-anchor="end">−11%</text>
+<text x="0" y="388" font-size="14" font-weight="600" fill="#768390">MiniMax Music 3，INT8 ¹</text>
+<text x="0" y="406" font-size="12" fill="#768390">两分钟，换种子</text>
+<rect x="290" y="374" width="400.0" height="17" rx="3" fill="#8b949e"/>
+<text x="698.0" y="387" font-size="13" fill="#768390">79.1 s</text>
+<rect x="290" y="395" width="289.8" height="17" rx="3" fill="#2f81f7"/>
+<text x="587.8" y="408" font-size="13" font-weight="600" fill="#2f81f7">57.3 s</text>
+<text x="880" y="399" font-size="16" font-weight="700" fill="#3fb950" text-anchor="end">−28%</text>
+<text x="0" y="450" font-size="14" font-weight="600" fill="#768390">MiniMax Music 3，INT8 ¹</text>
+<text x="0" y="468" font-size="12" fill="#768390">两分钟，新歌</text>
+<rect x="290" y="436" width="400.0" height="17" rx="3" fill="#8b949e"/>
+<text x="698.0" y="449" font-size="13" fill="#768390">133.4 s</text>
+<rect x="290" y="457" width="299.3" height="17" rx="3" fill="#2f81f7"/>
+<text x="597.3" y="470" font-size="13" font-weight="600" fill="#2f81f7">99.8 s</text>
+<text x="880" y="461" font-size="16" font-weight="700" fill="#3fb950" text-anchor="end">−25%</text>
+<text x="0" y="512" font-size="14" font-weight="600" fill="#768390">Qwen-Image 2.1，INT8</text>
+<text x="0" y="530" font-size="12" fill="#768390">2048²，25 步</text>
+<rect x="290" y="498" width="400.0" height="17" rx="3" fill="#8b949e"/>
+<text x="698.0" y="511" font-size="13" fill="#768390">72.3 s</text>
+<rect x="290" y="519" width="375.7" height="17" rx="3" fill="#2f81f7"/>
+<text x="673.7" y="532" font-size="13" font-weight="600" fill="#2f81f7">67.9 s</text>
+<text x="880" y="523" font-size="16" font-weight="700" fill="#3fb950" text-anchor="end">−6%</text>
+<text x="0" y="574" font-size="14" font-weight="600" fill="#768390">MiniMax H3-Image，16 MP</text>
+<text x="0" y="592" font-size="12" fill="#768390">提示词不变</text>
+<rect x="290" y="560" width="400.0" height="17" rx="3" fill="#8b949e"/>
+<text x="698.0" y="573" font-size="13" fill="#768390">52.1 s</text>
+<rect x="290" y="581" width="379.3" height="17" rx="3" fill="#2f81f7"/>
+<text x="677.3" y="594" font-size="13" font-weight="600" fill="#2f81f7">49.4 s</text>
+<text x="880" y="585" font-size="16" font-weight="700" fill="#3fb950" text-anchor="end">−5%</text>
+<text x="0" y="636" font-size="14" font-weight="600" fill="#768390">MiniMax H3-Image，4 MP ²</text>
+<text x="0" y="654" font-size="12" fill="#768390">换提示词</text>
+<rect x="290" y="622" width="400.0" height="17" rx="3" fill="#8b949e"/>
+<text x="698.0" y="635" font-size="13" fill="#768390">16.5 s</text>
+<rect x="290" y="643" width="385.5" height="17" rx="3" fill="#2f81f7"/>
+<text x="683.5" y="656" font-size="13" font-weight="600" fill="#2f81f7">15.9 s</text>
+<text x="880" y="647" font-size="16" font-weight="700" fill="#3fb950" text-anchor="end">−4%</text>
+<text x="0" y="698" font-size="14" font-weight="600" fill="#768390">FLUX 3 Klein</text>
+<text x="0" y="716" font-size="12" fill="#768390">1024²，提示词不变</text>
+<rect x="290" y="684" width="400.0" height="17" rx="3" fill="#8b949e"/>
+<text x="698.0" y="697" font-size="13" fill="#768390">6.8 s</text>
+<rect x="290" y="705" width="288.2" height="17" rx="3" fill="#2f81f7"/>
+<text x="586.2" y="718" font-size="13" font-weight="600" fill="#2f81f7">4.9 s</text>
+<text x="880" y="709" font-size="16" font-weight="700" fill="#3fb950" text-anchor="end">−28%</text>
+<text x="0" y="762" font-size="13" font-weight="700" fill="#768390" letter-spacing="0.5">只有这里能跑</text>
+<line x1="0" y1="770" x2="880" y2="770" stroke="#8b949e" stroke-opacity="0.35"/>
+<text x="0" y="794" font-size="14" font-weight="600" fill="#768390">ACE Music V1 Flash ³</text>
+<text x="0" y="812" font-size="12" fill="#768390">60 秒，新歌</text>
+<text x="290" y="793" font-size="13" fill="#768390">官方 0.2.0-b3：跑不了（缺节点）</text>
+<rect x="290" y="801" width="400" height="17" rx="3" fill="#2f81f7"/>
+<text x="698" y="814" font-size="13" font-weight="600" fill="#2f81f7">174.4 s</text>
+<text x="0" y="858" font-size="13" font-weight="700" fill="#768390" letter-spacing="0.5">没有更快（各轮范围重叠）</text>
+<line x1="0" y1="866" x2="880" y2="866" stroke="#8b949e" stroke-opacity="0.35"/>
+<text x="0" y="890" font-size="14" font-weight="600" fill="#768390">Krea-2 Turbo，bf16</text>
+<text x="0" y="908" font-size="12" fill="#768390">1024²，换提示词</text>
+<rect x="290" y="876" width="390.2" height="17" rx="3" fill="#8b949e"/>
+<text x="688.2" y="889" font-size="13" fill="#768390">11.9 s</text>
+<rect x="290" y="897" width="400.0" height="17" rx="3" fill="#2f81f7"/>
+<text x="698.0" y="910" font-size="13" font-weight="600" fill="#2f81f7">12.2 s</text>
+<text x="880" y="901" font-size="16" font-weight="700" fill="#768390" text-anchor="end">+3%</text>
+<text x="0" y="952" font-size="14" font-weight="600" fill="#768390">Qwen-Image 2.1，bf16</text>
+<text x="0" y="970" font-size="12" fill="#768390">1280×720，提示词不变</text>
+<rect x="290" y="938" width="375.5" height="17" rx="3" fill="#8b949e"/>
+<text x="673.5" y="951" font-size="13" fill="#768390">15.3 s</text>
+<rect x="290" y="959" width="400.0" height="17" rx="3" fill="#2f81f7"/>
+<text x="698.0" y="972" font-size="13" font-weight="600" fill="#2f81f7">16.3 s</text>
+<text x="880" y="963" font-size="16" font-weight="700" fill="#768390" text-anchor="end">+7%</text>
+<text x="0" y="1014" font-size="14" font-weight="600" fill="#768390">Qwen-Image 2.1 + Viggle Turbo</text>
+<text x="0" y="1032" font-size="12" fill="#768390">6 步</text>
+<rect x="290" y="1000" width="359.3" height="17" rx="3" fill="#8b949e"/>
+<text x="657.3" y="1013" font-size="13" fill="#768390">5.3 s</text>
+<rect x="290" y="1021" width="400.0" height="17" rx="3" fill="#2f81f7"/>
+<text x="698.0" y="1034" font-size="13" font-weight="600" fill="#2f81f7">5.9 s</text>
+<text x="880" y="1025" font-size="16" font-weight="700" fill="#768390" text-anchor="end">+11%</text>
+<text x="0" y="1076" font-size="14" font-weight="600" fill="#768390">FLUX 3 Klein</text>
+<text x="0" y="1094" font-size="12" fill="#768390">1024²，换提示词</text>
+<rect x="290" y="1062" width="400.0" height="17" rx="3" fill="#8b949e"/>
+<text x="698.0" y="1075" font-size="13" fill="#768390">6.6 s</text>
+<rect x="290" y="1083" width="393.9" height="17" rx="3" fill="#2f81f7"/>
+<text x="691.9" y="1096" font-size="13" font-weight="600" fill="#2f81f7">6.5 s</text>
+<text x="880" y="1087" font-size="16" font-weight="700" fill="#3fb950" text-anchor="end">−2%</text>
+</svg>

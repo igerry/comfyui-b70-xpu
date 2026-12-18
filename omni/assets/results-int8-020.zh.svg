@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="348" viewBox="0 0 880 348" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei','Noto Sans CJK SC',Helvetica,Arial,sans-serif" role="img" aria-label="同一套栈上：浮点权重对比 INT8 ConvRot 权重">
+<text x="0" y="24" font-size="18" font-weight="600" fill="#768390">同一套栈上：浮点权重对比 INT8 ConvRot 权重</text>
+<text x="0" y="46" font-size="13" fill="#768390">每个任务的秒数，越短越好 · 一张 Arc Pro B70 · 裸机，三轮中位数 · 每一对按自己的基线缩放</text>
+<rect x="0" y="60" width="12" height="12" rx="2" fill="#8b949e"/>
+<text x="18" y="71" font-size="13" fill="#768390">浮点权重（bf16 / fp16）</text>
+<rect x="251" y="60" width="12" height="12" rx="2" fill="#2f81f7"/>
+<text x="269" y="71" font-size="13" fill="#768390">INT8 ConvRot 权重</text>
+<text x="0" y="106" font-size="14" font-weight="600" fill="#768390">Krea-2 Turbo</text>
+<text x="0" y="124" font-size="12" fill="#768390">8 步，1024²，提示词不变</text>
+<rect x="290" y="92" width="400.0" height="17" rx="3" fill="#8b949e"/>
+<text x="698.0" y="105" font-size="13" fill="#768390">10.4 s</text>
+<rect x="290" y="113" width="319.2" height="17" rx="3" fill="#2f81f7"/>
+<text x="617.2" y="126" font-size="13" font-weight="600" fill="#2f81f7">8.3 s</text>
+<text x="880" y="117" font-size="16" font-weight="700" fill="#3fb950" text-anchor="end">−20%</text>
+<text x="0" y="168" font-size="14" font-weight="600" fill="#768390">Qwen-Image 2.1</text>
+<text x="0" y="186" font-size="12" fill="#768390">25 步，1280×720，提示词不变</text>
+<rect x="290" y="154" width="400.0" height="17" rx="3" fill="#8b949e"/>
+<text x="698.0" y="167" font-size="13" fill="#768390">16.3 s</text>
+<rect x="290" y="175" width="299.4" height="17" rx="3" fill="#2f81f7"/>
+<text x="597.4" y="188" font-size="13" font-weight="600" fill="#2f81f7">12.2 s</text>
+<text x="880" y="179" font-size="16" font-weight="700" fill="#3fb950" text-anchor="end">−25%</text>
+<text x="0" y="230" font-size="14" font-weight="600" fill="#768390">MiniMax Music 3 DiT ¹</text>
+<text x="0" y="248" font-size="12" fill="#768390">两分钟，换种子</text>
+<rect x="290" y="216" width="400.0" height="17" rx="3" fill="#8b949e"/>
+<text x="698.0" y="229" font-size="13" fill="#768390">76.3 s</text>
+<rect x="290" y="237" width="300.4" height="17" rx="3" fill="#2f81f7"/>
+<text x="598.4" y="250" font-size="13" font-weight="600" fill="#2f81f7">57.3 s</text>
+<text x="880" y="241" font-size="16" font-weight="700" fill="#3fb950" text-anchor="end">−25%</text>
+<text x="0" y="292" font-size="14" font-weight="600" fill="#768390">MiniMax H3 视频 VAE</text>
+<text x="0" y="310" font-size="12" fill="#768390">480×864 视频，换提示词</text>
+<rect x="290" y="278" width="400.0" height="17" rx="3" fill="#8b949e"/>
+<text x="698.0" y="291" font-size="13" fill="#768390">67.8 s</text>
+<rect x="290" y="299" width="381.7" height="17" rx="3" fill="#2f81f7"/>
+<text x="679.7" y="312" font-size="13" font-weight="600" fill="#2f81f7">64.7 s</text>
+<text x="880" y="303" font-size="16" font-weight="700" fill="#3fb950" text-anchor="end">−5%</text>
+</svg>
