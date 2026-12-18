@@ -1,0 +1,26 @@
+{
+ "h3-base": {
+  "sha256": "2cfebc096a6e08370f288d468d90b60f7f9bcb938f94bf090816e910e48e75fc",
+  "translated": "2026-12-18"
+ },
+ "h3-ref": {
+  "sha256": "1e574f356716ad55612247ffb7bbccbcdb484ad96599d63c7dca1af186b1fab7",
+  "translated": "2026-12-18"
+ },
+ "h3i-t2i": {
+  "sha256": "890213ad61e143bbd5b7906a802430296e82ca5c61ba16df717dcef5477bbcf4",
+  "translated": "2026-12-18"
+ },
+ "h3i-edit": {
+  "sha256": "c5695dbfc07a9e65555cef67d92467c613371cc2039b96f057022246a30a57b2",
+  "translated": "2026-12-18"
+ },
+ "m3-card": {
+  "sha256": "dc5ff8e4b5b2bc61192fa40ae38a5256ae80090685037c7de860fa36dc6a3046",
+  "translated": "2026-12-18"
+ },
+ "m3-caption": {
+  "sha256": "510f27d504bb06eb3859eb8a627773e655108e72df028d760be3ae98b3d4832c",
+  "translated": "2026-12-18"
+ }
+}

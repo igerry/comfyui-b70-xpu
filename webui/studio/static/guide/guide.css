@@ -1,0 +1,30 @@
+/* Prompt guide pages: same palette and fonts as the studio (style.css), a single reading column. */
+body.guide { min-height: 100vh; }
+.g-main { max-width: 860px; margin: 0 auto; padding: 26px 22px 72px; }
+.g-back { display: inline-block; font-size: 13px; color: var(--kicker); text-decoration: none; margin-bottom: 18px; }
+.g-back:hover { text-decoration: underline; }
+.g-kicker { font-size: 12.5px; color: var(--kicker); letter-spacing: .04em; }
+.g-main h1 { font-size: 26px; line-height: 1.3; margin: 4px 0 8px; font-weight: 800; }
+.g-main h2 { font-size: 18px; line-height: 1.4; margin: 30px 0 10px; padding-top: 16px; border-top: 1px solid var(--line); }
+.g-main h3 { font-size: 15px; margin: 20px 0 8px; }
+.g-main h4, .g-main h5, .g-main h6 { font-size: 14px; margin: 16px 0 6px; }
+.g-main p, .g-main li, .g-main blockquote { color: var(--sub); }
+.g-main li { margin: 3px 0; }
+.g-main strong { color: var(--text); }
+.g-main a { color: var(--blue-hi); }
+[data-theme="light"] .g-main a { color: var(--blue); }
+.g-main pre { background: var(--inset); border: 1px solid var(--line-2); border-radius: var(--r); padding: 12px 14px; overflow-x: auto;
+  font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; color: var(--text); }
+.g-main code { font-family: var(--mono); font-size: .9em; }
+.g-main :not(pre) > code { background: var(--hover-2); padding: 1px 5px; border-radius: var(--r); color: var(--text); word-break: break-word; }
+.g-table { overflow-x: auto; margin: 8px 0 12px; }
+.g-main table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.g-main th, .g-main td { border-bottom: 1px solid var(--line); padding: 7px 9px; text-align: left; vertical-align: top; color: var(--sub); }
+.g-main th { color: var(--text); font-weight: 700; white-space: nowrap; }
+.g-main blockquote { margin: 10px 0; padding: 6px 12px; border-left: 2px solid var(--line-2); }
+.g-note { margin: 12px 0; padding: 8px 12px; border-left: 2px solid var(--blue); background: var(--blue-soft); border-radius: 0 var(--r) var(--r) 0; color: var(--sub); }
+.g-official ul { padding-left: 18px; }
+.g-src, .g-meta { font-size: 12.5px; color: var(--muted); }
+.g-stale { font-size: 13px; color: var(--text); border-left: 3px solid #d9a441; padding: 6px 12px; background: color-mix(in srgb, #d9a441 12%, transparent); border-radius: 0 6px 6px 0; }
+.g-doc h1 { margin-bottom: 4px; }
+@media (max-width: 640px) { .g-main { padding: 18px 14px 56px; } .g-main h1 { font-size: 22px; } }

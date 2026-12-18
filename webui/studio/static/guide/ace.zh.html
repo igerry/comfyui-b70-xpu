@@ -1,0 +1,57 @@
+<div class="g-kicker">歌曲 · ACE Music V1 Flash</div>
+<h1>歌曲提示词规格（ACE）</h1>
+<p>ACE 吃两段文字：<strong>描述</strong>（听起来什么样，必填）和<strong>歌词</strong>（可选，带段落标签）。开着「AI 扩写提示词」时写一句话就够，AI 会写好两段；已有歌词就贴进「歌词」框，AI 一字不改，只补段落标签。</p>
+<p class="g-note">本页按 ACE 官方《Prompting ACE Music V1 Flash》（docs/PROMPTING.md，Apache-2.0）整理。官方有中文版，和英文原版一起放在页尾。</p>
+
+<h2>描述：写听众听到什么</h2>
+<p>按影响从大到小：</p>
+<ol>
+<li><strong>曲风</strong>：越具体越好，「乡村酒吧小调」「合成器浪潮」比「摇滚」「电子」管用，混搭也行。</li>
+<li><strong>人声</strong>：性别、音区、唱法，比如「轻柔的女声」「男高音，副歌放开唱」「气声耳语」。纯音乐就写「纯音乐，没有人声」，歌词留空。</li>
+<li><strong>乐器</strong>：点名撑起这首歌的几件乐器，冷门乐器直接写名字也行。</li>
+<li><strong>情绪和能量</strong>：温暖、忧伤、往前推，以及怎么变化（「最后一段副歌推到最满」）。</li>
+<li><strong>制作</strong>：lo-fi、干净的现代鼓、宽阔的混音、黑胶底噪。</li>
+<li><strong>速度</strong>：「96 BPM」或「慢板」。描述里的速度只是提示。</li>
+</ol>
+<ul>
+<li>写成一段话或一串标签都可以。官方例子多在 30–600 字符，中位数约 350。</li>
+<li>描述声音，不要写歌手名字；不要自相矛盾（「慢速、高能量的舞曲」）。</li>
+<li>中文界面下 AI 用中文写描述，英文界面下用英文写。官方说描述可以用任何语言，但训练用的描述大多是英文，所以官方认为英文描述 ＋ 歌曲语言的歌词最稳。</li>
+</ul>
+
+<h2>歌词</h2>
+<ul>
+<li>每段以方括号标签开头。常用：<code>[Intro]</code> <code>[Verse 1]</code> <code>[Verse 2]</code> <code>[Pre-Chorus]</code> <code>[Chorus]</code> <code>[Post-Chorus]</code> <code>[Bridge]</code> <code>[Breakdown]</code> <code>[Instrumental Break]</code> <code>[Guitar Solo]</code> <code>[Interlude]</code> <code>[Final Chorus]</code> <code>[Outro]</code>。</li>
+<li><strong>编曲提示写在标签里的短横后面</strong>：<code>[Chorus - 全乐队，叠加和声]</code>、<code>[Verse 1 - 耳语般的女声，只有钢琴]</code>（英文界面写 <code>[Chorus - Full Band, Stacked Harmonies]</code>）。这是官方说最直接的控制方法。</li>
+<li>没有歌词行的段落是纯器乐段：<code>[Guitar Solo - 清脆的电吉他乐句]</code>。</li>
+<li>主歌编号；副歌每次回来都把词再写一遍。模型唱写下来的，不会自己重复副歌。</li>
+<li><strong>括号里的字会被当成和声、即兴唱出来</strong>：<code>(oh yeah)</code>。乐器提示不要写在括号里。</li>
+<li>哼唱、拟声直接写出来：<code>Na na na</code>、<code>Aaaah</code>。</li>
+<li>一行一句，同一段的行长差不多，不要太长的句子（会被赶着唱）。不要写编号、表情符号或标签以外的舞台说明。</li>
+</ul>
+
+<h2>长度和限制</h2>
+<ul>
+<li>歌词的多少决定歌的长短。工坊的「时长」是上限，歌可能稍早结束。一首 3 分钟的流行歌通常是两段主歌、一段导歌、两到三遍副歌、一段桥。词太多会被赶或唱不完，太少会留下长段纯器乐。</li>
+<li>描述加歌词最多 4096 个字符。</li>
+<li>歌词为空、或只有标签没有歌词，就是纯音乐。</li>
+<li>差一点就满意时，先在「提示词」里点「换种子再生成」，再考虑改词。</li>
+</ul>
+
+<h2>例子（约 60 秒）</h2>
+<pre><code>温暖的指弹中文民谣，带一点现代独立音乐的味道，80 BPM 左右。轻柔带气声的女声，贴着麦克风唱。尼龙弦吉他撑起整首歌，副歌加入低音提琴和轻轻的鼓刷，底下垫一层柔和的铺底音色。温柔怀旧，最后一段副歌稍稍扬起。干净、偏干的制作，带自然的房间混响。</code></pre>
+<pre><code>[Intro - 尼龙弦吉他独奏]
+
+[Verse 1 - 轻柔女声，只有吉他]
+黄昏落在旧城墙
+巷口的猫晒着光
+自行车铃声很长
+送走一整个夕阳
+
+[Chorus - 低音提琴和鼓刷加入]
+小城的黄昏很慢
+慢到能把你想完
+小城的黄昏很慢
+风也不肯散
+
+[Outro - 吉他渐弱]</code></pre>

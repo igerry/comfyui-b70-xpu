@@ -1,0 +1,90 @@
+<div class="g-kicker">视频 · MiniMax H3</div>
+<h1>视频提示词规格</h1>
+<p>开着「AI 扩写提示词」时，写一句话就够，AI 会按下面的官方格式写成全文。关掉扩写时，你写的文字原样交给模型，照这个格式写效果最好。生成后，在作品的「提示词」里能看到全文，改了可以再生成。</p>
+<p class="g-note">本页按 MiniMax 官方《视频提示词写作指南（T2VA / I2VA / FL2VA / L2VA）》整理。官方全文（中文译文和英文原文）在页尾。</p>
+
+<h2>一句话里写什么</h2>
+<ul>
+<li><strong>谁、什么</strong>：外貌、衣着、颜色、数量。</li>
+<li><strong>在哪</strong>：地点、时间、天气、光线。</li>
+<li><strong>做什么</strong>：5 秒写一两个动作就够，10 秒、15 秒可以再加一个转折。</li>
+<li><strong>镜头</strong>：推近、拉远、跟拍、环绕，或者固定不动。</li>
+<li><strong>声音</strong>：环境声、动作声。要说话就把台词放在引号里，写清是谁说的。</li>
+<li><strong>风格</strong>：实拍电影感、2D 动画、3D、黏土、水彩、老胶片……</li>
+<li><strong>画面上的字</strong>：放在引号里，原样照写。</li>
+</ul>
+
+<h2>官方格式：三段</h2>
+<p>每段以英文段名加冒号开头，段与段之间空一行。有图片时，最前面再加一行对齐说明（见下一节）。</p>
+<pre><code>integrated_multimodal_description: [Shot 1] 按时间顺序写画面、动作、镜头、对白和同步的声音
+
+overall_soundscape: 环境声、动作声、呼吸和笑声等，1–4 句
+
+non_diegetic_music: 只有观众听得到的配乐，1–3 句；没有就写 N/A</code></pre>
+
+<h3>放图片时，第一行照抄</h3>
+<div class="g-table"><table>
+<thead><tr><th>工坊里</th><th>官方模式</th><th>第一行</th></tr></thead>
+<tbody>
+<tr><td>不放图</td><td>T2VA</td><td>没有，直接从三段开始</td></tr>
+<tr><td>一张图当首帧</td><td>I2VA</td><td><code>For the target video, at 0.00 seconds into the target video, &lt;Picture 1&gt; (from [Shot 1]) is fully referenced.</code></td></tr>
+<tr><td>两张图，首帧＋尾帧</td><td>FL2VA</td><td><code>How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 1) aligns with the S.SS-second mark of the target video.</code></td></tr>
+<tr><td>一张图当尾帧</td><td>L2VA</td><td><code>How the reference pictures align with the target video — &lt;Picture 1&gt; (from [Shot 1]) aligns with the S.SS-second mark of the target video.</code></td></tr>
+</tbody></table></div>
+<p><code>S.SS</code> 是视频最后一帧的时间（秒，两位小数）。第一行之后空一行，再写三段。</p>
+
+<h2>正文：integrated_multimodal_description</h2>
+<ul>
+<li>中文界面下用中文写，英文界面下用英文写（官方指南原文要求英文）。段名、<code>[Shot 1]</code> 这类标签和第一行对齐说明保持英文原样；台词、歌词和画面上的字保留原文。</li>
+<li><code>[Shot 1]</code> 一开头先交代<strong>风格和开场构图</strong>：风格（写实电影感、2D 动画、3D CG、黏土动画、水彩、老胶片）、景别、谁在画面左中右、前景背景是什么、光从哪来。有图片时，风格从图片来。</li>
+<li>然后按时间顺序写：动作怎么开始 → 怎么发展 → 结果或反应。每个细节都要看得见或听得见。</li>
+<li>首帧模式从图片的状态往后写；首尾帧模式写两张图之间怎么过渡，不要把两张图各描述一遍；尾帧模式先想出一个合理的起点，最后落到图片的样子。</li>
+<li>换镜头：第一个镜头不写时间，后面的镜头写切入时间，时间要递增、在视频长度以内：<code>[Shot 2] 在 00:03.500，镜头切到……</code>。切镜要带来新信息；只是景别或角度略变，用运镜。首尾帧和尾帧一般只用一个镜头。</li>
+</ul>
+
+<h3>运镜：类型 ＋ 幅度 ＋ 速度</h3>
+<div class="g-table"><table>
+<thead><tr><th>中文写法</th><th>英文写法</th><th>意思</th></tr></thead>
+<tbody>
+<tr><td>推近 / 拉远</td><td><code>Push In / Pull Out</code></td><td>机位往前推 / 往后拉</td></tr>
+<tr><td>变焦推近 / 变焦拉远</td><td><code>Zoom In / Zoom Out</code></td><td>机位不动，变焦推近 / 拉远</td></tr>
+<tr><td>左摇 / 右摇</td><td><code>Pan Left / Pan Right</code></td><td>原地左右摇</td></tr>
+<tr><td>左移 / 右移</td><td><code>Truck Left / Truck Right</code></td><td>机位左右平移</td></tr>
+<tr><td>上摇 / 下摇</td><td><code>Tilt Up / Tilt Down</code></td><td>原地上下摇</td></tr>
+<tr><td>升 / 降</td><td><code>Pedestal Up / Pedestal Down</code></td><td>机位整体升降</td></tr>
+<tr><td>环绕</td><td><code>Arc Shot</code></td><td>绕主体弧线移动</td></tr>
+<tr><td>跟拍</td><td><code>Tracking Shot</code></td><td>跟着运动的主体走</td></tr>
+<tr><td>固定镜头</td><td><code>Static Shot</code></td><td>机位和镜头都不动</td></tr>
+<tr><td>轻微晃动 / 剧烈晃动</td><td><code>Shake Slightly / Shake Strongly</code></td><td>镜头晃动</td></tr>
+<tr><td>主观视角</td><td><code>POV</code></td><td>主体的主观视角</td></tr>
+<tr><td>顺时针旋转 / 逆时针旋转</td><td><code>Roll Clockwise / Roll Counterclockwise</code></td><td>绕镜头轴旋转</td></tr>
+<tr><td>小幅度 / 大幅度</td><td><code>with small amplitude</code> / <code>with large amplitude</code></td><td>幅度（中等不用写）</td></tr>
+<tr><td>慢速 / 快速</td><td><code>at slow speed</code> / <code>at fast speed</code></td><td>速度（正常不用写）</td></tr>
+</tbody></table></div>
+<p>运镜写成句子里的动作，不要堆在句尾：</p>
+<pre><code>镜头小幅度慢速推近她手里的信。</code></pre>
+
+<h3>说话和唱歌</h3>
+<ul>
+<li>开口的人给一个编号 <code>(S1)</code>、<code>(S2)</code>，同一个人始终用同一个编号；几个人一起说写 <code>(S1,S2)</code>；不出声的人不编号。</li>
+<li>第一次出现时交代是谁、声音什么样（年龄、性别、音色、语速）。<code>&lt;d&gt;</code> 里只放语言标签和原话，一字不改。</li>
+<li>画外音写「用画外音说」（英文是 <code>says in an off-screen voiceover</code>），紧接着写这个人的嘴唇一直闭着。</li>
+</ul>
+<pre><code>嗓音明亮清脆的年轻女子 (S1) 面对镜头说：&lt;d&gt;[Chinese] 今天的风好大啊。&lt;/d&gt;</code></pre>
+
+<h3>画面上的字</h3>
+<p>招牌、标题、标签这些真正出现在画面上的字，放在英文双引号 <code>""</code> 里原样照写，不翻译：</p>
+<pre><code>门口上方一块红色霓虹招牌亮着，写着 "营业中"。</code></pre>
+
+<h2>声音两段</h2>
+<ul>
+<li><strong>overall_soundscape</strong>：1–4 句，连成一段：环境声、动作的声音、呼吸和笑声这类不是说话的人声。不重复台词。只有要求全程无声时才写 <code>N/A</code>。</li>
+<li><strong>non_diegetic_music</strong>：1–3 句，只写观众听得到、角色听不到的配乐：乐器、速度、节奏、音量怎么变，不写抽象的情绪词。没有配乐写 <code>N/A</code>。角色听得到的音乐（收音机、现场演奏、唱歌）写进正文。</li>
+</ul>
+
+<h2>例子（5 秒，文生视频）</h2>
+<pre><code>integrated_multimodal_description: [Shot 1] 写实电影感，竖屏中近景。一只橘色虎斑猫趴在白色窗台上，身后的玻璃上挂着雨痕，楼下的街道模糊成一片灰色的影子。阴天的柔光从左边的窗户照进来。猫把两只前爪沿着窗台往前伸，张开脚趾，弓起后背，身上的毛一阵起伏，尾巴慢慢翘起来。镜头小幅度慢速推近它的脸，它闭上眼睛，打了个哈欠。
+
+overall_soundscape: 细雨轻轻打在玻璃上，一辆车从楼下湿漉漉的街道上嘶嘶驶过。猫打哈欠时发出一声轻轻的气音。
+
+non_diegetic_music: N/A</code></pre>

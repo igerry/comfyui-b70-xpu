@@ -1,0 +1,51 @@
+<div class="g-kicker">视频 · 参考 · MiniMax H3 Ref2VA</div>
+<h1>参考视频提示词规格</h1>
+<p>这个模式用 1–9 张参考图告诉模型「谁、什么、在哪、什么风格」，参考图不是视频里的某一帧。开着「AI 扩写提示词」时写一句话就够，AI 会看图写成下面的六段格式；关掉扩写时，照这个格式写。</p>
+<p class="g-note">本页按 MiniMax 官方《全参考模式（Ref2VA）改写输出格式指南》整理。镜头、运镜、对白、声音的写法和普通视频一样，见「视频」的提示词规格。官方全文（中文译文和英文原文）在页尾。</p>
+
+<h2>一句话里写什么</h2>
+<ul>
+<li>每张图是什么：「图 1 的女孩」「图 2 的咖啡馆」「图 3 的画风」。</li>
+<li>他们在一起做什么、发生什么，镜头怎么动，有什么声音和台词。</li>
+<li>哪些要和图一模一样（长相、衣服），哪些只借个大概（风格、氛围）。</li>
+</ul>
+
+<h2>官方格式：六段，按这个顺序</h2>
+<pre><code>subject_definitions: 每个要用到的参考内容一行，定义它的标签
+summary: 一段话：任务类型 + 这个视频是什么
+retention_analysis: 每个标签一行：保留到什么程度
+detailed_description: 按播放顺序写画面、动作、镜头、声音、对白
+overall_soundscape: 环境声和动作声
+non_diegetic_music: 只有观众听得到的配乐；没有写 N/A</code></pre>
+<p>中文界面下六段用中文写，英文界面下用英文写（官方指南原文要求英文）。段名、标签、<code>[reference generation]</code> 和四个保留程度的固定值保持英文原样；<code>&lt;d&gt;</code> 里的台词、歌词和画面上的字保留原文。</p>
+
+<h3>标签</h3>
+<ul>
+<li><code>&lt;Picture N&gt;</code>：第 N 张参考图，按上传顺序编号。</li>
+<li><code>&lt;Subject N&gt;</code>：从参考图里取出来、要在视频里用的东西：人、动物、物件、场景、衣服、风格、动作。一个主体可以来自几张图，一张图也可以给出几个主体。</li>
+<li>一个标签一旦定义，在后面五段里意思不变。</li>
+</ul>
+<pre><code>&lt;Subject 1&gt; 是 &lt;Picture 1&gt; 中的年轻女子，黑色长发，穿蓝色开衫，戴一条细细的银项链。
+&lt;Subject 2&gt; 是 &lt;Picture 2&gt; 中的咖啡馆内景，深色木桌，一扇朝街的大窗。</code></pre>
+
+<h3>summary</h3>
+<p>一段话，开头用方括号写任务类型。参考图只提供人物、场景、风格时，类型是 <code>[reference generation]</code>：</p>
+<pre><code>[reference generation] &lt;Subject 1&gt; 坐在 &lt;Subject 2&gt; 靠窗的桌边，窗外下起雨时她抬起头。</code></pre>
+
+<h3>retention_analysis</h3>
+<p>每个标签一行，写它出现在哪些镜头、保留到什么程度。四个固定值：</p>
+<div class="g-table"><table>
+<thead><tr><th>写法</th><th>意思</th></tr></thead>
+<tbody>
+<tr><td><code>fully_preserved</code></td><td>完全保留（长相、衣服都不变）</td></tr>
+<tr><td><code>partially_preserved</code></td><td>保留，但改了一部分特征</td></tr>
+<tr><td><code>attribute_transfer</code></td><td>把它的特征用到另一个对象上</td></tr>
+<tr><td><code>weak_reference</code></td><td>只借风格、类别、构图或氛围的大概</td></tr>
+</tbody></table></div>
+<pre><code>&lt;Subject 1&gt; (appears in [Shot 1]): fully_preserved - 她的长相、发型、开衫和项链都不变。</code></pre>
+
+<h3>detailed_description</h3>
+<p>写法和普通视频的正文一样：<code>[Shot 1]</code> 开头交代风格和构图，按时间顺序写动作、运镜、声音和对白，后面的镜头写切入时间。用标签指代参考内容，每个镜头都写清当前的构图、主体的样子和位置、环境和光线。越具体越好，不要写成剧情梗概。</p>
+
+<h3>声音两段</h3>
+<p><code>overall_soundscape</code> 和 <code>non_diegetic_music</code> 的写法和普通视频相同。</p>

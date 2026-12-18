@@ -1,0 +1,72 @@
+<div class="g-kicker">Video · MiniMax H3</div>
+<h1>Video prompt guide</h1>
+<p>With "AI prompt expansion" on, one sentence is enough: the AI writes the full prompt in the official format below. With it off, your text goes to the model as it is, and this format works best. After a run, the full prompt is under "Prompt" on the work; edit it and run again.</p>
+<p class="g-note">Condensed from MiniMax's official "Video Prompt Writing Guide (T2VA / I2VA / FL2VA / L2VA)"; the original is linked at the end.</p>
+
+<h2>What to put in one sentence</h2>
+<ul>
+<li><strong>Who or what</strong>: looks, clothes, colours, how many.</li>
+<li><strong>Where</strong>: place, time, weather, light.</li>
+<li><strong>What happens</strong>: one or two actions for 5 seconds; a turn more for 10 or 15.</li>
+<li><strong>Camera</strong>: push in, pull out, follow, circle, or hold still.</li>
+<li><strong>Sound</strong>: ambience and action sounds. For speech, put the words in quotes and say who speaks.</li>
+<li><strong>Style</strong>: cinematic live action, 2D animation, 3D, claymation, watercolour, vintage film…</li>
+<li><strong>Text on screen</strong>: in quotes, exactly as it should read.</li>
+</ul>
+
+<h2>The official format: three fields</h2>
+<p>Each starts with its English name and a colon, with a blank line between them. With images, one alignment line comes first (next section).</p>
+<pre><code>integrated_multimodal_description: [Shot 1] visuals, actions, camera, speech and synchronized sound, in time order
+
+overall_soundscape: ambience, action sounds, breathing, laughter; 1–4 sentences
+
+non_diegetic_music: music only the audience hears, 1–3 sentences; N/A if none</code></pre>
+
+<h3>With images, copy this first line</h3>
+<div class="g-table"><table>
+<thead><tr><th>In the studio</th><th>Official mode</th><th>First line</th></tr></thead>
+<tbody>
+<tr><td>No image</td><td>T2VA</td><td>None; start with the three fields</td></tr>
+<tr><td>One image as the first frame</td><td>I2VA</td><td><code>For the target video, at 0.00 seconds into the target video, &lt;Picture 1&gt; (from [Shot 1]) is fully referenced.</code></td></tr>
+<tr><td>Two images, first and last frame</td><td>FL2VA</td><td><code>How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 1) aligns with the S.SS-second mark of the target video.</code></td></tr>
+<tr><td>One image as the last frame</td><td>L2VA</td><td><code>How the reference pictures align with the target video — &lt;Picture 1&gt; (from [Shot 1]) aligns with the S.SS-second mark of the target video.</code></td></tr>
+</tbody></table></div>
+<p><code>S.SS</code> is the time of the video's last frame in seconds, two decimals. Leave a blank line after it, then the three fields.</p>
+
+<h2>The body: integrated_multimodal_description</h2>
+<ul>
+<li>Write in English. Speech, lyrics and on-screen text stay in their own language.</li>
+<li>Open <code>[Shot 1]</code> with the <strong>style and opening composition</strong>: the style (<code>Live-action, cinematic</code>, <code>2D-animated</code>, <code>3D CG</code>, <code>claymation</code>, <code>watercolor</code>, <code>vintage film</code>), shot size, who is left, centre or right, foreground and background, where the light comes from. With images, the style comes from the image.</li>
+<li>Then in time order: how the action starts, develops, and ends or what it causes. Every detail should be visible or audible.</li>
+<li>First frame: develop forward from the image. First and last frame: describe the path between them, not the two images again. Last frame: start from a plausible earlier state and land on the image.</li>
+<li>Cuts: no time on the first shot; later shots start with an increasing cut time within the video: <code>[Shot 2] At 00:03.500, the camera cuts to …</code>. A cut should show something new; for a small change of size or angle, move the camera instead. First-and-last and last-frame videos usually stay one shot.</li>
+</ul>
+
+<h3>Camera motion: type + amplitude + speed</h3>
+<p>Types: <code>Push In / Pull Out</code>, <code>Zoom In / Zoom Out</code>, <code>Pan Left / Pan Right</code>, <code>Truck Left / Truck Right</code>, <code>Tilt Up / Tilt Down</code>, <code>Pedestal Up / Pedestal Down</code>, <code>Arc Shot</code>, <code>Tracking Shot</code>, <code>Static Shot</code>, <code>Shake Slightly / Shake Strongly</code>, <code>POV</code>, <code>Roll Clockwise / Roll Counterclockwise</code>. Amplitude: <code>with small amplitude</code> / <code>with large amplitude</code>. Speed: <code>at slow speed</code> / <code>at fast speed</code>. Leave out medium amplitude and normal speed, and write the motion into the sentence:</p>
+<pre><code>The camera pushes in with small amplitude at slow speed toward the letter in her hands.</code></pre>
+
+<h3>Speech and singing</h3>
+<ul>
+<li>Everyone who makes a sound with their voice gets an ID, <code>(S1)</code>, <code>(S2)</code>, kept across shots; together, <code>(S1,S2)</code>. Silent characters get none.</li>
+<li>When a speaker first appears, say who they are and how they sound. Inside <code>&lt;d&gt;</code> put only the language tag and the exact words.</li>
+<li>Voiceover: <code>says in an off-screen voiceover</code>, followed by a statement that the character's lips stay closed.</li>
+</ul>
+<pre><code>The young woman with a bright, clear voice (S1) faces the camera and says: &lt;d&gt;[English] The wind is so strong today.&lt;/d&gt;</code></pre>
+
+<h3>Text on screen</h3>
+<p>Signs, titles and labels that are really visible go in English double quotation marks, exactly as written, untranslated:</p>
+<pre><code>A red neon sign reading "OPEN" glows above the doorway.</code></pre>
+
+<h2>The two sound fields</h2>
+<ul>
+<li><strong>overall_soundscape</strong>: 1–4 English sentences in one paragraph: ambience, sounds of the actions, non-verbal human sounds. Don't repeat speech. <code>N/A</code> only when complete silence is asked for.</li>
+<li><strong>non_diegetic_music</strong>: 1–3 English sentences on music the characters cannot hear: instruments, tempo, rhythm, how the volume changes, no abstract mood words. <code>N/A</code> if none. Music the characters hear (a radio, a band, singing) goes in the body.</li>
+</ul>
+
+<h2>Example (5 seconds, text to video)</h2>
+<pre><code>integrated_multimodal_description: [Shot 1] Live-action, cinematic, a vertical medium close-up frames an orange tabby cat on a white windowsill, rain streaking the glass behind it and the street below blurred into grey shapes. Soft overcast light comes from the window on the left. The cat pushes its front paws forward along the sill, spreads its toes and arches its back; its fur ripples and its tail lifts slowly. The camera pushes in with small amplitude at slow speed toward its face as it closes its eyes and yawns.
+
+overall_soundscape: Light rain patters against the glass while a car hisses past on the wet street below. The cat lets out a soft, breathy yawn.
+
+non_diegetic_music: N/A</code></pre>

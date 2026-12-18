@@ -1,0 +1,57 @@
+<div class="g-kicker">Song · ACE Music V1 Flash</div>
+<h1>Song prompt guide (ACE)</h1>
+<p>ACE takes two texts: a <strong>description</strong> of how it should sound (required) and optional <strong>lyrics</strong> with section tags. With "AI prompt expansion" on, one sentence is enough and the AI writes both; paste lyrics you already have into "Lyrics" and the AI keeps every word, adding only missing tags.</p>
+<p class="g-note">Condensed from ACE's official "Prompting ACE Music V1 Flash" (docs/PROMPTING.md, Apache-2.0), linked at the end.</p>
+
+<h2>The description: what a listener hears</h2>
+<p>Roughly in order of effect:</p>
+<ol>
+<li><strong>Genre and style</strong>, specifically: "honky tonk" or "synthwave" says more than "rock" or "electronic"; blends work.</li>
+<li><strong>Voice</strong>: gender, register and manner ("soft female vocal", "male tenor, belted chorus", "breathy whispered vocal"). For an instrumental, say "instrumental" and leave the lyrics empty.</li>
+<li><strong>Instruments</strong>: name the ones that carry the song; unusual ones work if named plainly.</li>
+<li><strong>Mood and energy</strong>, and how they change ("builds to a powerful final chorus").</li>
+<li><strong>Production</strong>: lo-fi, clean modern drums, a wide mix, vinyl crackle.</li>
+<li><strong>Tempo</strong>: "96 BPM" or "slow ballad tempo"; words in the description are a hint.</li>
+</ol>
+<ul>
+<li>A paragraph or a list of tags both work. The official examples run from about 30 to 600 characters, median about 350.</li>
+<li>Describe the sound rather than naming an artist; avoid contradictions ("slow, high-energy dance track").</li>
+<li>An English description with lyrics in the song's language is the safest combination.</li>
+</ul>
+
+<h2>Lyrics</h2>
+<ul>
+<li>Each section starts with a tag in square brackets. Common: <code>[Intro]</code> <code>[Verse 1]</code> <code>[Verse 2]</code> <code>[Pre-Chorus]</code> <code>[Chorus]</code> <code>[Post-Chorus]</code> <code>[Bridge]</code> <code>[Breakdown]</code> <code>[Instrumental Break]</code> <code>[Guitar Solo]</code> <code>[Interlude]</code> <code>[Final Chorus]</code> <code>[Outro]</code>.</li>
+<li><strong>Put a short arrangement note after a dash in the tag</strong>: <code>[Chorus - Full Band, Stacked Harmonies]</code>, <code>[Verse 1 - Whispered Female Vocal, Piano Only]</code>. The official guide calls this the most direct way to shape each part.</li>
+<li>A section without lines is an instrumental passage: <code>[Guitar Solo - Twangy Telecaster Lick]</code>.</li>
+<li>Number the verses, and write the chorus out every time it returns: the model sings what is written and does not repeat a chorus by itself.</li>
+<li><strong>Text in parentheses is sung</strong> as backing vocals or ad-libs: <code>(oh yeah)</code>. Don't put instrument cues in parentheses.</li>
+<li>Write vocalizations out: <code>Na na na</code>, <code>Aaaah</code>.</li>
+<li>One phrase per line, similar lengths within a section, no very long lines (they get rushed). No numbering, emoji or stage directions outside tags.</li>
+</ul>
+
+<h2>Length and limits</h2>
+<ul>
+<li>The amount of lyrics drives the length. The studio's length is a ceiling; the song can end a little earlier. A 3-minute pop song usually has two verses, a pre-chorus, two or three choruses and a bridge. Too many lyrics get rushed or cut; too few leave long instrumental stretches.</li>
+<li>Description and lyrics together: at most 4,096 characters.</li>
+<li>Empty lyrics, or tags without lines, make an instrumental.</li>
+<li>When a song is nearly right, press "New seed" under "Prompt" before rewriting it.</li>
+</ul>
+
+<h2>Example (about 60 seconds)</h2>
+<pre><code>Warm fingerpicked indie folk, about 80 BPM. Soft, breathy female vocal sung close to the microphone. Nylon-string guitar carries the song, with upright bass and light brushed drums joining in the chorus and a soft pad underneath. Gentle and nostalgic, lifting a little in the last chorus. Clean, dry production with natural room reverb.</code></pre>
+<pre><code>[Intro - Solo Nylon Guitar]
+
+[Verse 1 - Soft Female Vocal, Guitar Only]
+Dusk comes down on the old town wall
+A cat in the doorway, the swallows call
+A bicycle bell rings down the lane
+And carries the sun away again
+
+[Chorus - Bass and Brushed Drums Join]
+Slow, the evening in this town
+Slow enough to write you down
+Slow, the evening in this town
+And the wind won't settle down
+
+[Outro - Guitar Fades Out]</code></pre>

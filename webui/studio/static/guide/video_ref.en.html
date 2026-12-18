@@ -1,0 +1,51 @@
+<div class="g-kicker">Video · Reference · MiniMax H3 Ref2VA</div>
+<h1>Reference video prompt guide</h1>
+<p>In this mode, 1–9 reference images tell the model who and what appears, where, and in what style; none of them is a frame of the video. With "AI prompt expansion" on, one sentence is enough: the AI looks at the images and writes the six sections below. With it off, write them yourself.</p>
+<p class="g-note">Condensed from MiniMax's official "Full-Reference Mode Rewrite Output Format Guide". Shots, camera motion, speech and sound are written as for ordinary video; see the Video guide. The original is linked at the end.</p>
+
+<h2>What to put in one sentence</h2>
+<ul>
+<li>What each image is: "the girl in image 1", "the café in image 2", "the style of image 3".</li>
+<li>What they do together, how the camera moves, what is heard and said.</li>
+<li>What must match the images exactly (face, clothes) and what is only a loose reference (style, mood).</li>
+</ul>
+
+<h2>The official format: six sections, in this order</h2>
+<pre><code>subject_definitions: one line per referenced item, defining its label
+summary: one paragraph: the task type and what the video is
+retention_analysis: one line per label: how much of it is kept
+detailed_description: visuals, actions, camera, sound and speech in playback order
+overall_soundscape: ambience and action sounds
+non_diegetic_music: music only the audience hears; N/A if none</code></pre>
+<p>All six in English; only speech and lyrics inside <code>&lt;d&gt;</code> and visible on-screen text keep their language.</p>
+
+<h3>Labels</h3>
+<ul>
+<li><code>&lt;Picture N&gt;</code>: the N-th reference image, in upload order.</li>
+<li><code>&lt;Subject N&gt;</code>: something taken from the references and used in the video: a person, animal, object, place, costume, style or action. One subject can come from several images; one image can give several subjects.</li>
+<li>A label keeps its meaning in all later sections.</li>
+</ul>
+<pre><code>&lt;Subject 1&gt; is the young woman in &lt;Picture 1&gt;, with long dark hair, a blue cardigan, and a thin silver necklace.
+&lt;Subject 2&gt; is the café interior in &lt;Picture 2&gt;, with dark wood tables and a large street-facing window.</code></pre>
+
+<h3>summary</h3>
+<p>One English paragraph starting with the task type in square brackets. When the images only provide characters, places or style, the type is <code>[reference generation]</code>:</p>
+<pre><code>[reference generation] &lt;Subject 1&gt; sits at a window table in &lt;Subject 2&gt; and looks up as rain begins outside.</code></pre>
+
+<h3>retention_analysis</h3>
+<p>One line per label: where it appears and how much is kept, with one of four fixed values:</p>
+<div class="g-table"><table>
+<thead><tr><th>Value</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>fully_preserved</code></td><td>kept as defined</td></tr>
+<tr><td><code>partially_preserved</code></td><td>kept, with some features changed</td></tr>
+<tr><td><code>attribute_transfer</code></td><td>its features move to a different subject</td></tr>
+<tr><td><code>weak_reference</code></td><td>only a broad likeness of style, kind, composition or mood</td></tr>
+</tbody></table></div>
+<pre><code>&lt;Subject 1&gt; (appears in [Shot 1]): fully_preserved - her face, hair, cardigan and necklace stay the same.</code></pre>
+
+<h3>detailed_description</h3>
+<p>Written like the body of an ordinary video prompt: open <code>[Shot 1]</code> with style and composition, then actions, camera motion, sound and speech in time order, with cut times on later shots. Refer to the references by their labels, and for every shot state the composition, how and where the subjects appear, the setting and the light. Be explicit; not a plot summary.</p>
+
+<h3>The two sound fields</h3>
+<p><code>overall_soundscape</code> and <code>non_diegetic_music</code> are written as for ordinary video.</p>

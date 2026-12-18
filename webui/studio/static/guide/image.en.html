@@ -1,0 +1,54 @@
+<div class="g-kicker">Image · MiniMax H3-Image</div>
+<h1>Image prompt guide</h1>
+<p>With "AI prompt expansion" on, one sentence is enough: the AI writes the detailed English description the model expects and, when Aspect is "AI decides", picks the aspect ratio. With it off, your text goes to the model as it is; write it as below.</p>
+<p class="g-note">Condensed from MiniMax's H3-Image model card and the task prompts of its official prompt expander (H3-Image-PE); the originals are linked at the end.</p>
+
+<h2>What to put in one sentence</h2>
+<ul>
+<li><strong>Subject</strong>: what, how many, what it looks like.</li>
+<li><strong>Action</strong>: pose, gesture, expression.</li>
+<li><strong>Setting</strong>: place, time, weather.</li>
+<li><strong>Light</strong>: where from, what colour, soft or hard.</li>
+<li><strong>Medium and style</strong>: photo, watercolour, oil, 3D, flat illustration, film…</li>
+<li><strong>Text in the image</strong>: in quotes, exactly, and where it goes.</li>
+<li><strong>Purpose</strong>: poster, cover, avatar, banner, infographic. The purpose sets the layout and the shape.</li>
+</ul>
+
+<h2>What the model expects</h2>
+<p>H3-Image works from one <strong>detailed English description</strong> of the whole image. The official expander follows these rules:</p>
+<ul>
+<li><strong>Keep every hard fact</strong>: requested text, names, counts, data, style, medium, orientation, left/right/top/bottom order.</li>
+<li><strong>What is asked for must be visible</strong>: requested text is placed on a surface, and the description says where.</li>
+<li><strong>Photos and scenes</strong>: subject identity, pose, contact, scale, setting, light, lens or medium, physically plausible.</li>
+<li><strong>Posters, infographics, interfaces, charts</strong>: a finished layout with a title hierarchy, labels and data, not a scene that happens to contain the objects.</li>
+</ul>
+<p>There is no negative prompt. Leave out what you don't want, or describe what should be there instead.</p>
+
+<h2>Choosing the aspect ratio (when Aspect is "AI decides")</h2>
+<p>Allowed: 1:1, 5:4, 4:3, 3:2, 16:9, 21:9, 4:5, 3:4, 2:3, 9:16. The official order:</p>
+<ol>
+<li>A stated ratio or pixel size wins.</li>
+<li>The purpose: posters, covers and phone wallpapers are vertical; slides and banners horizontal; avatars, icons and social posts square or near-square.</li>
+<li>The subject: full-body figures, tall buildings and stacked information vertical; side-by-side subjects, sideways action and asked-for wide scenes horizontal; centred or symmetrical content square.</li>
+</ol>
+<p>Words like "cinematic" or "wide-angle" do not decide the orientation.</p>
+
+<h2>Editing</h2>
+<ul>
+<li>Reference images are <code>&lt;Picture 1&gt;</code>, <code>&lt;Picture 2&gt;</code>, <code>&lt;Picture 3&gt;</code> in upload order; refer to them by these names.</li>
+<li>Say what changes and what stays: "replace the background of image 1 with a neon street at night, keep the cat".</li>
+<li>With "AI decides", the aspect ratio usually follows the image that serves as the base.</li>
+</ul>
+
+<h2>Size</h2>
+<p>Officially, the model works best between about 4 and 20 megapixels, and around 16 MP is best. The studio's three sizes, by the long side:</p>
+<div class="g-table"><table>
+<thead><tr><th>Size</th><th>1:1</th><th>3:4</th><th>16:9</th></tr></thead>
+<tbody>
+<tr><td>1K</td><td>1024×1024, 1.0 MP</td><td>768×1024, 0.8 MP</td><td>1024×576, 0.6 MP</td></tr>
+<tr><td>2K</td><td>2048×2048, 4.2 MP</td><td>1536×2048, 3.1 MP</td><td>2048×1152, 2.4 MP</td></tr>
+<tr><td>4K</td><td>4096×4096, 16.8 MP</td><td>3072×4096, 12.6 MP</td><td>4096×2304, 9.4 MP</td></tr>
+</tbody></table></div>
+
+<h2>Example</h2>
+<pre><code>A vertical watercolor poster of an old Jiangnan water town in light rain. White-walled houses with dark tiled roofs line both banks of a narrow canal; an arched stone bridge crosses the water in the middle distance, and a small wooden boat carrying a figure in a bamboo hat drifts toward it. Soft grey-blue washes bleed into the damp texture of the paper, with touches of green willow and one red lantern on the right. At the top centre, the title "烟雨" is brushed in large black calligraphy, with generous empty paper around it.</code></pre>

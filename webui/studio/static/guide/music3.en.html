@@ -1,0 +1,63 @@
+<div class="g-kicker">Song · MiniMax Music 3</div>
+<h1>Song prompt guide (Music 3)</h1>
+<p>Music 3 takes two things: <strong>lyrics</strong> (the words to sing, with section tags) and a <strong>music description</strong> (how it should sound). With "AI prompt expansion" on, one sentence is enough and the AI writes both; paste lyrics you already have into "Lyrics" and the AI keeps every word, adding only missing tags. The genre, mood, vocal, tempo and instrument picks go to the AI too.</p>
+<p class="g-note">"Official" follows MiniMax's Music 3 model card and its music-caption-rewriter, linked at the end. "From our tests" is what we learned making songs; it is not an official rule.</p>
+
+<h2>What to put in one sentence</h2>
+<ul>
+<li>Who it is for, the situation, what it should say.</li>
+<li>Genre, mood, male or female voice, fast or slow, the main instruments (or pick them in the options).</li>
+<li>For a piece without singing, choose "Instrumental"; the studio supplies a placeholder lyric so the model does not sing.</li>
+</ul>
+
+<h2>Official: lyrics</h2>
+<ul>
+<li>Section tags <strong>on their own lines</strong>: <code>[Intro]</code> <code>[Verse]</code> <code>[Pre-Chorus]</code> <code>[Chorus]</code> <code>[Post-Chorus]</code> <code>[Bridge]</code> <code>[Instrumental]</code> <code>[Solo]</code> <code>[Outro]</code>.</li>
+<li>Up to five minutes; the studio offers one to four.</li>
+</ul>
+
+<h2>Official: the music description (three sections)</h2>
+<pre><code>Global Metadata: genre and subgenre, tempo, how the emotion develops, listening scenario, production profile
+Vocal Details: vocal gender, timbre, register, delivery, harmonies and backing vocals, vocal effects
+Arrangement: a section-by-section timeline: what enters, leaves or changes in each section; groove, bass, drums, textures, space</code></pre>
+<ul>
+<li>Give an exact BPM or key only when you want one; otherwise a range or a feel ("slow, around 70").</li>
+<li>Arrangement covers only the sections the lyrics have.</li>
+<li>Don't quote the lyrics in the description.</li>
+<li>For an instrumental, say so and name the instrument that carries the melody.</li>
+<li>The official rewriter's default length is 250–450 English words.</li>
+</ul>
+
+<h2>From our tests (not official)</h2>
+<ul>
+<li>Chorus lines of even length (6–9 Chinese characters); the hook line sung twice in every chorus.</li>
+<li>One rhyme through the song; neighbouring rhymes (-en/-in vs -eng/-ing) sound off when mixed.</li>
+<li>Very short lines without a rhyme tend to be slurred or dropped.</li>
+<li>Don't forbid ways of singing ("no belting", "never anthemic"): the model obeys and the chorus never opens. Restraint comes from the lyrics.</li>
+<li>For an instrumental intro, say <code>The intro is purely instrumental with no singing and no spoken words at all</code>, or the model may hum over <code>[Intro]</code>.</li>
+<li>The tempo is not guaranteed. If it is off, try another seed before rewriting the description.</li>
+</ul>
+
+<h2>Example (about 60 seconds)</h2>
+<pre><code>[Intro]
+
+[Verse]
+Rain on the window, the street lights blur
+Your coat on the hook, the cup still there
+I count the drops like I count the hours
+The room keeps the shape of where you were
+
+[Chorus]
+Every rainy night
+I leave on the light
+Your name on the glass
+Every rainy night
+
+[Outro]
+Every rainy night</code></pre>
+<pre><code>Global Metadata: English pop ballad, fully sung from the first line to the last. Slow tempo, around 70 BPM. Quiet and aching at first, opening up in the chorus: a man alone by a rainy window, missing someone who left. Warm, intimate studio production.
+
+Vocal Details: Male vocal, soft and breathy in the verse, close to the microphone; the chorus opens up, wide, with layered backing harmonies. Light plate reverb, no autotune.
+
+Arrangement: The intro is purely instrumental with no singing and no spoken words at all: solo piano in slow arpeggios. The verse stays on piano with a soft cello line. The chorus adds a string section and brushed drums and the energy lifts. The outro returns to solo piano and fades. Wide stereo image, strings spread left and right.</code></pre>
+<p>The official length is longer (250–450 words); this one is shortened to read easily.</p>

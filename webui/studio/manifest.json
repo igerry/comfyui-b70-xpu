@@ -1,0 +1,131 @@
+{
+  "_comment": "Model weights used by the studio. Every file has the same repo id and path on Hugging Face and ModelScope (ModelScope mirrors the Comfy-Org repos); size and sha256 were checked against both sites' APIs on 2026-12-18.",
+  "weights": {
+    "h3_fl2va": {
+      "title": "MiniMax H3 video model (INT8 ConvRot)",
+      "folder": "diffusion_models",
+      "repo": "Comfy-Org/MiniMax-H3",
+      "path": "diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+      "size": 20970379616,
+      "sha256": "e889202c41dafb67b10d67b97f0d8541508036a6090af23425a5c2615d03c47a"
+    },
+    "h3_turbo_lora": {
+      "title": "MiniMax H3 turbo LoRA (8 step)",
+      "folder": "loras",
+      "repo": "Comfy-Org/MiniMax-H3",
+      "path": "loras/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors",
+      "size": 1956193000,
+      "sha256": "2339acdf19bfe123f46b971ea35d367a84adb85de43627e1eceafa5a5b2b111e"
+    },
+    "h3_te": {
+      "title": "MiniMax H3 text encoder, Qwen3-VL 32B (INT8 ConvRot)",
+      "folder": "text_encoders",
+      "repo": "Comfy-Org/MiniMax-H3",
+      "path": "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+      "size": 27141342152,
+      "sha256": "bc2ced0fbea64757fa9acddccfc0b3f4819d1dcf1da6c124d690d368be283923"
+    },
+    "h3_video_vae": {
+      "title": "MiniMax H3 video VAE (INT8 ConvRot)",
+      "folder": "vae",
+      "repo": "Comfy-Org/MiniMax-H3",
+      "path": "vae/minimax_h3_video_vae_int8_convrot.safetensors",
+      "size": 2811065184,
+      "sha256": "52a2c8c73583c86e4f41cdcce3a6ad0ea562987bc0bf3d60a0cef5f5c8e60c0e"
+    },
+    "h3_audio_vae": {
+      "title": "MiniMax H3 audio VAE",
+      "folder": "vae",
+      "repo": "Comfy-Org/MiniMax-H3",
+      "path": "vae/minimax_h3_audio_vae_fp32.safetensors",
+      "size": 605254808,
+      "sha256": "8e505d95dd1561d47abd43d4238fd40d9bb1ae9e147ed0a4cba778d76ae4db48"
+    },
+    "h3_ref2va": {
+      "title": "MiniMax H3 reference video model, ref2va (INT8 ConvRot)",
+      "folder": "diffusion_models",
+      "repo": "Comfy-Org/MiniMax-H3",
+      "path": "diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+      "size": 20970379616,
+      "sha256": "9255f52b6677845ad238f20dfaafa94727053694127ab7f255c048f0f9365779"
+    },
+    "h3_turbo_v4": {
+      "title": "MiniMax H3 turbo LoRA v4 (step 600, EMA), larryvrh",
+      "folder": "loras",
+      "repo": "larryvrh/MiniMax-H3-Turbo-Lora",
+      "path": "minimax_h3_turbo_v4_step600_ema.safetensors",
+      "size": 779849816,
+      "sha256": "5f3a626cd72c93a8b9318d6760c510bc5092d2ab13aaba1f932c5bab07a416d3"
+    },
+    "h3i_dit": {
+      "title": "MiniMax H3-Image model (INT8 ConvRot)",
+      "folder": "diffusion_models",
+      "repo": "Comfy-Org/MiniMax-H3-Image",
+      "path": "diffusion_models/minimax_h3_image_pruned_int8_convrot.safetensors",
+      "size": 20979314802,
+      "sha256": "83eb140f1ff95c068f8a6886e6d3f3d0d4ab2e07bb2fe6d2ef992a51146ee622"
+    },
+    "h3i_vae": {
+      "title": "MiniMax H3-Image VAE",
+      "folder": "vae",
+      "repo": "Comfy-Org/MiniMax-H3-Image",
+      "path": "vae/minimax_h3_image_vae_fp16.safetensors",
+      "size": 1168505312,
+      "sha256": "d80e9c2e5cfc9844869961ff5a58c9a9e52182df6bfb30b26018dd7f348721af"
+    },
+    "m3_dit": {
+      "title": "MiniMax Music 3 model",
+      "folder": "diffusion_models",
+      "repo": "Comfy-Org/MiniMax-Music-3",
+      "path": "diffusion_models/minimax_music3_dit_fp16.safetensors",
+      "size": 4914197682,
+      "sha256": "45494a2b6b69af115902ff28eaf54118d19067aa54da01000f3e3efce7ba0e34"
+    },
+    "m3_te": {
+      "title": "MiniMax Music 3 text encoder (INT8 ConvRot)",
+      "folder": "text_encoders",
+      "repo": "Comfy-Org/MiniMax-Music-3",
+      "path": "text_encoders/minimax_music3_text_encoder_pruned_int8_convrot.safetensors",
+      "size": 9196611886,
+      "sha256": "010b7416d2336a08c711bc22ee65849c9623069ddb7d89bec011a75699e52014"
+    },
+    "m3_vae": {
+      "title": "MiniMax Music 3 audio decoder",
+      "folder": "vae",
+      "repo": "Comfy-Org/MiniMax-Music-3",
+      "path": "vae/minimax_music3_dav.safetensors",
+      "size": 216696128,
+      "sha256": "2a32155b769be01445fcc2a8663b910fc9e1751e18dc1c3ec528064512d9ef0c"
+    },
+    "ace_ckpt": {
+      "title": "ACE Music V1 Flash (INT8 ConvRot)",
+      "folder": "checkpoints",
+      "repo": "Comfy-Org/ACE-Music-V1-Flash",
+      "path": "checkpoints/ace_music_v1_flash_int8_convrot.safetensors",
+      "size": 6916029163,
+      "sha256": "488199ccb20e60b094a89b4f0a1e3a1d490a474e82eafe81ccb7c8baaa7fa71f"
+    },
+    "qwen35_9b": {
+      "title": "Qwen3.5 9B prompt writer (W4A8)",
+      "folder": "text_encoders",
+      "repo": "Comfy-Org/Qwen3.5",
+      "path": "text_encoders/qwen3.5_9b_w4a8_gptq.safetensors",
+      "size": 7343591088,
+      "sha256": "4cc6a1543ad2061806da46f35f90cadb4801dcba246c44782cf42ec0feb6407c"
+    }
+  },
+  "sources": {
+    "hf": {
+      "title": "Hugging Face",
+      "url": "{endpoint}/{repo}/resolve/main/{path}",
+      "endpoint": "https://huggingface.co",
+      "endpoint_env": "HF_ENDPOINT"
+    },
+    "modelscope": {
+      "title": "ModelScope",
+      "url": "{endpoint}/models/{repo}/resolve/master/{path}",
+      "endpoint": "https://modelscope.cn",
+      "endpoint_env": "MODELSCOPE_ENDPOINT"
+    }
+  }
+}

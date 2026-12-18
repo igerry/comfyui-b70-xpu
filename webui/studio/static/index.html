@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1016">
+<title>{{TITLE}}</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='3' fill='%232f6fdb'/%3E%3Cg fill='white' text-anchor='middle' font-family='Helvetica Neue,Arial,sans-serif'%3E%3Ctext x='16' y='15' font-size='13' font-weight='800'%3EArc%3C/text%3E%3Ctext x='16' y='26.5' font-size='9.5' font-weight='700' letter-spacing='.6'%3EPro%3C/text%3E%3C/g%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/theme.js"></script>
+</head>
+<body>
+<canvas id="sky" aria-hidden="true"></canvas>
+<div id="twinkle" aria-hidden="true"></div>
+
+<div class="app">
+  <aside class="rail">
+    <div class="brand">
+      <span class="mark" aria-label="Arc Pro"><b>Arc</b><i>Pro</i></span>
+      <div>
+        <div class="brand-name">{{TITLE}}</div>
+        <div class="brand-sub" data-i18n="brandSub">AI 创作工作台</div>
+      </div>
+    </div>
+
+    <nav class="tabs">
+      <a id="nav-works" class="tab" href="#works"><span class="tab-glyph"><span class="ico" data-icon="works"></span></span>
+        <span><span class="tab-name" data-i18n="works">作品</span><span id="nav-works-sub" class="tab-model">全部作品</span></span><span class="tab-badges"></span></a>
+      <div class="rail-label" data-i18n="create">创作</div>
+      <div id="tabs" class="tabs-inner"></div>
+    </nav>
+
+    <div id="rail-foot" class="rail-foot">
+      <div class="foot-row">
+      <button id="machine-toggle" class="machine-head" aria-expanded="true" aria-controls="machine-body" data-i18n-title="foldTitle" title="收起 / 展开">
+        <span class="machine-label" data-i18n="machine">本机</span>
+        <span id="conn-dot" class="dot"></span><span id="conn" class="conn" data-i18n="connecting">连接中…</span>
+        <span id="machine-badge" class="count hidden" data-i18n-title="missingModelsTitle" title="缺少的模型"></span>
+        <span class="chev ico" data-icon="chevron"></span>
+      </button>
+      <button id="lang-btn" class="lang-btn" type="button"></button>
+      </div>
+      <div id="machine-body" class="machine-body">
+        <div class="sys">
+          <div id="device" class="sys-row muted"></div>
+          <div id="expander-state" class="sys-row muted"></div>
+        </div>
+        <div class="theme-row">
+          <div id="theme-seg" class="seg small"></div>
+          <div id="theme-note" class="theme-note"></div>
+        </div>
+        <a id="comfy-link" class="ghost wide comfy-link" target="_blank" rel="noopener" data-i18n-title="comfyLinkTitle" title="ComfyUI 原版界面：自己搭工作流"><span class="ico" data-icon="nodes"></span><span data-i18n="comfyLink">ComfyUI 工作流</span><span class="ext">↗</span></a>
+        <button id="open-models" class="ghost wide"><span class="ico" data-icon="models"></span><span data-i18n="models">模型库</span><span id="models-badge" class="count hidden"></span></button>
+      </div>
+      <button id="theme-btn" class="icon-btn theme-btn"></button>
+    </div>
+  </aside>
+
+  <main class="stage">
+    <section id="page-works" class="page">
+      <header class="page-head">
+        <div>
+          <div id="works-kicker" class="kicker">武松工坊 · 作品</div>
+          <h1 data-i18n="myWorks">我的作品</h1>
+        </div>
+        <div class="quick">
+          <div id="quick" class="quick-row"></div>
+        </div>
+      </header>
+      <div id="stats" class="stats"></div>
+      <div id="works" class="works"></div>
+      <div id="empty" class="empty hidden">
+        <svg viewBox="0 0 120 60" aria-hidden="true"><g class="constellation"><path d="M10 44 L34 22 L58 34 L82 12 L108 28"/><circle cx="10" cy="44" r="2.4"/><circle cx="34" cy="22" r="2.4"/><circle cx="58" cy="34" r="2.4"/><circle cx="82" cy="12" r="3"/><circle cx="108" cy="28" r="2.4"/></g></svg>
+        <p id="empty-title">还没有作品</p>
+      </div>
+    </section>
+
+    <section id="page-create" class="page hidden">
+      <div class="create-wrap">
+        <section id="maker" class="composer">
+          <header class="composer-head">
+            <div id="kicker" class="kicker"></div>
+            <h1 id="headline"></h1>
+            <div id="specs" class="specs"></div>
+          </header>
+
+          <div id="missing" class="notice hidden"></div>
+
+          <div id="upload-block" class="block">
+            <div class="label-row"><label class="label" id="upload-label">素材</label><span id="drop-hint" class="hint"></span></div>
+            <div id="drop" class="drop">
+              <input id="file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+              <div id="thumbs" class="thumbs"></div>
+              <button id="pick" class="pick" type="button"><span class="ico" data-icon="upload"></span><span data-i18n="pickImage">选择图片</span><small data-i18n="pickHint">或拖进来、粘贴</small></button>
+            </div>
+          </div>
+
+          <div class="block">
+            <div class="label-row"><label class="label" for="text" id="text-label">描述</label><a id="guide-link" class="guide-link" target="_blank" rel="noopener"><span class="ico" data-icon="info"></span><span data-i18n="guideLink">提示词规格</span></a></div>
+            <textarea id="text" rows="4"></textarea>
+            <div id="examples" class="examples"></div>
+          </div>
+
+          <div id="lyrics-block" class="block hidden">
+            <div class="label-row"><label class="label" for="lyrics" data-i18n="lyrics">歌词</label><span class="hint" data-i18n="optional">可选</span></div>
+            <textarea id="lyrics" rows="4" data-i18n-placeholder="lyricsPlaceholder" placeholder="已有歌词就贴在这里"></textarea>
+          </div>
+
+          <div id="options" class="options"></div>
+
+          <div class="actions">
+            <label class="switch" id="expand-switch">
+              <input type="checkbox" id="expand" checked><span class="track"></span>
+              <span class="switch-text"><b data-i18n="expandSwitch">AI 扩写提示词</b><small id="expand-model"></small></span>
+            </label>
+            <div class="go-wrap">
+              <div id="eta" class="eta hidden"><b id="eta-v"></b><small id="eta-q"></small></div>
+              <button id="go" class="primary"><span class="ico" data-icon="spark"></span><span id="go-text">生成</span></button>
+            </div>
+          </div>
+          <div id="expand-note" class="hint hidden"></div>
+        </section>
+
+        <section id="recent-block" class="recent hidden">
+          <header class="recent-head"><h2 id="recent-title">最近的作品</h2><a class="more" href="#works" data-i18n="allWorksArrow">全部作品 →</a></header>
+          <div id="recent" class="works recent-grid"></div>
+        </section>
+      </div>
+    </section>
+  </main>
+</div>
+
+<dialog id="models">
+  <div class="dialog-head">
+    <div><div class="kicker" data-i18n="modelsKicker">模型库</div><h2 data-i18n="modelsTitle">所需模型</h2></div>
+    <button class="icon-btn" data-close data-i18n-title="close" title="关闭"><span class="ico" data-icon="close"></span></button>
+  </div>
+  <div class="source-row"><span class="label" data-i18n="source">下载源</span><div id="source" class="seg small"></div></div>
+  <div id="model-list"></div>
+  <div id="dl" class="dl hidden"></div>
+  <div class="dialog-actions">
+    <button id="dl-cancel" class="ghost hidden" data-i18n="stopDownload">停止下载</button>
+    <button id="dl-all" class="primary">一键下载缺少的模型</button>
+  </div>
+</dialog>
+
+<dialog id="detail">
+  <div class="dialog-head">
+    <div><div id="detail-kicker" class="kicker"></div><h2 data-i18n="promptTitle">提示词</h2></div>
+    <a id="detail-guide" class="guide-link" target="_blank" rel="noopener"><span class="ico" data-icon="info"></span><span data-i18n="guideLink">提示词规格</span></a>
+    <button class="icon-btn" data-close data-i18n-title="close" title="关闭"><span class="ico" data-icon="close"></span></button>
+  </div>
+  <div id="detail-fields"></div>
+  <div class="dialog-actions">
+    <button id="detail-reseed" class="ghost" data-i18n="reseed">换种子再生成</button>
+    <button id="detail-run" class="primary" data-i18n="runAgain">再生成</button>
+  </div>
+</dialog>
+
+<div id="toast" class="toast hidden" role="status"></div>
+<script src="/static/i18n.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>
