@@ -30,5 +30,5 @@ echo "== Music 3, 120 s, 30 steps: fp16 DiT x2, INT8 DiT x2 (same lyrics, new se
 m3 ${T}_m3_a 601; m3 ${T}_m3_b 602; export M3_DIT=int8_convrot; m3 ${T}_m3i_a 601; m3 ${T}_m3i_b 602
 echo "== Music 3 INT8 DiT, new song (text-encoder seed changes, so the token stage runs again)"
 M3_TE_SEED=3001 m3 ${T}_m3n_a 3001; M3_TE_SEED=3002 m3 ${T}_m3n_b 3002; unset M3_DIT
-echo "== routing counters"; COMFY_HOST=$HOST $P xpu_status.py | sed -n "/Attention calls/,\$p" | cut -c1-120 | head -12
+echo "== routing counters"; COMFY_HOST=$HOST $P xpu_status.py | awk '/runtime providers|comfy_kitchen XPU|rejected/ {print; next} /Attention calls|INT8 FFN calls|Fused paths/ {p=1} p' | cut -c1-160 | head -40
 echo "=== SUITE DONE ==="
