@@ -8,11 +8,11 @@ shows the result. Each tab names the model behind it, and so does every result.
 
 | Tab | Model | You give | You get |
 |---|---|---|---|
-| Video | MiniMax H3 (turbo LoRA, 6 steps) | a sentence, optionally a first frame, a last frame, or both | a 5, 10 or 15 s video with sound, 480p to 1080p (1080p up to 10 s) |
-| Video · Reference | MiniMax H3 Ref2VA (turbo LoRA v4, 6 steps) | a sentence and up to 9 reference images (people, places, style) | a 5, 10 or 15 s video with sound, 480p to 1080p (1080p up to 10 s) |
+| Video | MiniMax H3 (turbo LoRA, 6 steps) | a sentence, optionally a first frame, a last frame, or both, and a sound file as the soundtrack | a 5, 10 or 15 s video with sound, or as long as the sound; 480p to 1080p (1080p up to 10 s) |
+| Video · Reference | MiniMax H3 Ref2VA (turbo LoRA v4, 6 steps) | a sentence, up to 9 reference images (people, places, style), optionally one reference video (motion, camera) and one sound (a voice, music) | the same as Video |
 | Image | MiniMax H3-Image | a sentence, optionally up to 3 reference images to edit | an image, 1K, 2K or 4K on the long side |
 | Song | MiniMax Music 3 | a sentence, optionally your own lyrics and picked genre, mood, voice, tempo, instruments | a 60–240 s song or instrumental |
-| Song (ACE) | ACE Music V1 Flash | the same as Song | a 30–180 s song or instrumental |
+| Song (ACE) | ACE Music V1 Flash | the same as Song | a 30–180 s song or instrumental, plus the score (ABC) and arrangement plan (YAML) the model wrote first, as downloads |
 
 **Prompt writing.** A one-line request is a poor prompt for these models: H3 wants a sectioned shot description,
 Music 3 wants a structured style caption plus tagged lyrics. With "AI prompt expansion" on, the studio first
@@ -44,6 +44,8 @@ before they are put in place.
   nodes are missing and does not start jobs. Every other tab uses core nodes only.
 - Python with `aiohttp` and Pillow. ComfyUI's own environment already has both, so the simplest is to run the
   studio with ComfyUI's Python.
+- `ffmpeg` and `ffprobe` on the PATH, for reference videos (re-encoded to 24 fps, at most 15 s, short side at most
+  720; under 2 s is refused) and for a video as long as its sound.
 
 ## Run
 
@@ -74,6 +76,9 @@ Then open `http://<this machine>:8288/`.
 - **No login.** Anyone who can reach the port can start jobs and downloads. Run it on a home or office network
   only, or put it behind something that authenticates.
 - Jobs run one at a time, in the order submitted. Results stay in ComfyUI's `output/studio/` folder.
+- Cancel interrupts ComfyUI and the next job starts. On Intel Arc the OmniXPU node's `xpu_interrupt_lookahead` makes
+  that take seconds: without it ComfyUI notices the interrupt only at the end of a sampling step (H3 720p: 21 s from
+  cancel to stopped, 1.7 s with it).
 - Everything the page does goes through ComfyUI's HTTP API; nothing here loads a model itself. ComfyUI's own page
   keeps working alongside it.
 - Downloading everything is about 126 GB; the Video tab alone is about 53 GB, and Video · Reference adds about 22 GB.

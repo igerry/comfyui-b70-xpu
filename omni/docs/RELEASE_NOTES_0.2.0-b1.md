@@ -2,13 +2,14 @@
 
 ### Resources
 
-- **Docker Image**: [gerrywang/comfyui-b70-xpu:0.2.0-b1](https://hub.docker.com/r/gerrywang/comfyui-b70-xpu/tags) (`sha256:62f2e0754735ae7f77f678955e6ee2af8f21544d597b2f55cdf4f16382bb8bf6`)
+- **Docker Image**: [gerrywang/comfyui-b70-xpu:0.2.0-b1](https://hub.docker.com/r/gerrywang/comfyui-b70-xpu/tags)
 - **Source build**: `cd omni && bash build.sh` → `comfyui-b70-xpu:0.2.0-b1-comfyui-bmg`
 - **Base image**: [intel/llm-scaler-omni:0.2.0-b3](https://hub.docker.com/r/intel/llm-scaler-omni/tags)
 - **Image size**: 10.7 GB in 32 layers (each at most 640 MB, except two single libraries of 1269 MB and 914 MB); 4.2 GB to download
-- **Source**: commit `5c58e20` (the image label `SOURCE_REVISION` reads the same)
-- **Re-published on 2026-12-18** under the same tag, with two Wusong Studio fixes (below). The first push
-  (`sha256:0c8e4350…743d`, source `9105a29`) is replaced; `docker pull` again to get the fixes.
+- **Source**: commit `a8efe55` (the image label `SOURCE_REVISION` reads the same)
+- **Re-published on 2026-12-19** under the same tag: a cancelled job now stops within seconds, and Wusong
+  Studio gained sound and reference-video inputs for H3, seeds and the ACE score (below). The earlier pushes
+  (sources `9105a29` and `5c58e20`) are replaced; `docker pull` again to get the changes.
 - **Tested on**: one Intel Arc Pro B70 (32 GB, 230 W); the benchmark suite was run both bare-metal and inside the image
 
 ### What’s new
@@ -30,6 +31,11 @@
     official prompt guide asks for, in the page's language; the guides are served locally, with
     Chinese translations.
   * Model library with downloads from Hugging Face or ModelScope, resumed and checked against sha256.
+  * H3 video takes a sound file as its soundtrack, and can run as long as the sound; Video · Reference takes
+    up to 9 images, one reference video (motion, camera) and one sound (a voice, music).
+  * Every work keeps its seed (reuse it or type one in); *Make similar* reopens a work's tab with its settings
+    and uploads; works are paged.
+  * ACE songs come with the score (ABC) and the arrangement plan (YAML) the model writes first, as downloads.
 
 * **New model coverage**
   * **ACE Music V1 Flash**: runs (Intel's 0.2.0-b3 stops at a missing node). 60 s song: 174.4 s.
@@ -55,6 +61,11 @@
     arrives without a prompt id); it is now routed to the one job running.
   * Wusong Studio: an expansion that comes back without its section labels (1 in 4 reference-video takes)
     is redrawn once with the next seed instead of failing the job.
+  * Cancel took up to a whole sampling step: XPU queues the step's kernels ahead and ComfyUI checks the
+    interrupt only while queueing (H3 720p: 21.2 s from cancel to stopped). OmniXPU now keeps at most 8 ops
+    in flight and checks between them (`OMNIXPU_INTERRUPT_LOOKAHEAD`): 1.7 s, the next queued job starts, no
+    restart; same speed and output (bare metal, single runs).
+  * Wusong Studio: the 9th reference image, or a 3rd reference video or sound, failed (input names now start at 0).
 
 * **Image**
   * Final image `FROM scratch` in 32 capped layers, so a dropped connection costs one small layer.

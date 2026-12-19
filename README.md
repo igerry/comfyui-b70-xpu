@@ -186,11 +186,11 @@ It starts with the container. Open **`http://<host>:8288`** (ComfyUI itself stay
 
 | Tab | Model | You give | You get |
 |---|---|---|---|
-| Video | MiniMax H3 (turbo LoRA, 6 steps) | a sentence, optionally a first frame, a last frame, or both | a 5, 10 or 15 s video with sound, 480p to 1080p (1080p up to 10 s) |
-| Video · Reference | MiniMax H3 Ref2VA (turbo LoRA v4, 6 steps) | a sentence and up to 9 reference images (people, places, style) | the same |
+| Video | MiniMax H3 (turbo LoRA, 6 steps) | a sentence, optionally a first frame, a last frame, or both, and a sound file as the soundtrack | a 5, 10 or 15 s video with sound, or as long as the sound; 480p to 1080p (1080p up to 10 s) |
+| Video · Reference | MiniMax H3 Ref2VA (turbo LoRA v4, 6 steps) | a sentence, up to 9 reference images (people, places, style), optionally one reference video (motion, camera) and one sound (a voice, music) | the same |
 | Image | MiniMax H3-Image | a sentence, optionally up to 3 images to edit | an image, 1K, 2K or 4K on the long side |
 | Song | MiniMax Music 3 | a sentence, optionally your own lyrics, genre, mood, voice, tempo, instruments | a 60–240 s song or instrumental |
-| Song · ACE | ACE Music V1 Flash | the same as Song | a 30–180 s song or instrumental |
+| Song · ACE | ACE Music V1 Flash | the same as Song | a 30–180 s song or instrumental, with the score (ABC) and arrangement plan the model wrote first |
 
 **First use**
 
@@ -210,6 +210,9 @@ It starts with the container. Open **`http://<host>:8288`** (ComfyUI itself stay
    with the official documents served locally (and translated into Chinese for the Chinese page).
 4. **Change and run again.** *Works*, the home page, keeps everything you made. Open a work to see
    the exact prompt the model got, edit it and *Run again*, or keep it and take a *New seed*.
+   *Make similar* opens the work's tab with its settings and uploads filled in; the seed on a work
+   can be reused, or typed in. A job can be cancelled at any time: it stops within a few seconds and
+   the next one in the queue starts.
 
 <p align="center">
   <img src="webui/assets/studio-video.en.jpg" alt="The Video tab" width="49%">
