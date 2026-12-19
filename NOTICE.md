@@ -32,10 +32,11 @@ Intel's own changes between that revision and `3f107f5` as well as this project'
   fused ConvRot quantisation (vectorised butterfly), RMSNorm with modulation, RoPE subgroup kernel,
   producer fusions and the oneDNN INT8 post-op entry in `csrc/`; attention routes and tiles in
   `cute/`; INT8 entry points in `int8/` (including flattening of 3-D activations) and `norm/`.
-- `ComfyUI-OmniXPU.diff`: 40 files. Adapter changes in `adapters/`, hooks in `__init__.py`, the
+- `ComfyUI-OmniXPU.diff`: 41 files. Adapter changes in `adapters/`, hooks in `__init__.py`, the
   runtime-provider bootstrap, status counters in `nodes/diagnostics.py`, and modules under `fixes/`
-  (XPU pinned memory, XPU INT8 compute, fp32 SDPA for short key/value sequences, Music 3 and H3
-  fusions).
+  (XPU pinned memory, XPU INT8 compute, fp32 SDPA for short key/value sequences, a bound on how far
+  the host runs ahead of the device so that a cancelled prompt stops within a few ops, Music 3 and
+  H3 fusions).
 
 The kitchen and aimdo patches are applied and built into runtime-provider wheels by
 `omni/docker/Dockerfile`; their delta against the named upstream revisions is the patch itself.

@@ -122,6 +122,16 @@ try:
         except Exception as e:
             log.warning("[OmniXPU] tiny-kv SDPA guard failed: %s", e)
 
+        # 2026-12-19: the host stays at most N ops ahead of the device, so a cancelled prompt stops within a few
+        # ops instead of at the end of the sampling step. OMNIXPU_INTERRUPT_LOOKAHEAD=0 disables.
+        try:
+            ilook = _load("fixes/xpu_interrupt_lookahead.py", f"{_PKG}.fixes.xpu_interrupt_lookahead")
+            ok, why = ilook.apply()
+            if not ok:
+                log.info("[OmniXPU] interrupt lookahead not enabled: %s", why)
+        except Exception as e:
+            log.warning("[OmniXPU] interrupt lookahead failed: %s", e)
+
         # Load diagnostics node
         _load("nodes/__init__.py", f"{_PKG}.nodes")
         diag = _load("nodes/diagnostics.py", f"{_PKG}.nodes.diagnostics")
