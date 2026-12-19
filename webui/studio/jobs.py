@@ -51,10 +51,10 @@ class Jobs:
     def list(self):
         return sorted(self.jobs.values(), key=lambda j: j["created"], reverse=True)
 
-    def add(self, task_key, text, options, images, lyrics="", expand=True, final=None, seed=None, lang="en"):
+    def add(self, task_key, text, options, images, lyrics="", expand=True, final=None, seed=None, lang="en", audios=None, videos=None):
         job = {
             "id": uuid.uuid4().hex[:12], "task": task_key, "title": tasks.TASKS[task_key].title,
-            "text": text, "lyrics": lyrics, "options": tasks.clean_options(task_key, options), "images": images, "lang": lang,
+            "text": text, "lyrics": lyrics, "options": tasks.clean_options(task_key, options), "images": images, "audios": audios or [], "videos": videos or [], "lang": lang,
             "expand": bool(expand) and not final, "final": final, "seed": seed or tasks.new_seed(),
             "status": "queued", "stage": "", "progress": None, "outputs": [], "error": "",
             "created": time.time(), "started": None, "finished": None, "prompt_id": None,
@@ -133,7 +133,7 @@ class Jobs:
         if self.estimator:
             n = len(job["images"] or [])
             job["eta"] = {"expand": round(self.estimator.expand(job["task"], n)) if expanding else 0,
-                          "generate": round(self.estimator.generate(job["task"], job["options"], n))}
+                          "generate": round(self.estimator.generate(job["task"], job["options"], n, len(job.get("videos") or [])))}
         if expanding:
             job.update(status="expanding", stage="AI 正在把你的描述写成完整提示词")
             for attempt in range(2):
@@ -147,6 +147,7 @@ class Jobs:
                     job.pop("draft_raw", None)
                 job["t_expand"] = round(time.time() - t0, 1)   # for estimates.py
                 job["expanded_raw"] = _text_output(entry, node)
+                job["expand_attempt"] = attempt
                 try:
                     task.apply_raw(job, job["expanded_raw"])
                     break
@@ -165,6 +166,14 @@ class Jobs:
         job["outputs"] = _files(entry, node)
         if not job["outputs"]:
             raise StudioError("no_output", "ComfyUI 没有返回结果文件")
+        extras = {}
+        for name, text_node in task.text_outputs.items():   # ACE's score and plan
+            try:
+                extras[name] = _text_output(entry, text_node)
+            except StudioError:
+                pass
+        if extras:
+            job["extras"] = extras
         job["t_gen"] = round(time.time() - job["gen_started"], 1)
 
 

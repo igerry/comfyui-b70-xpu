@@ -21,6 +21,7 @@
         <div class="brand-name">{{TITLE}}</div>
         <div class="brand-sub" data-i18n="brandSub">AI 创作工作台</div>
       </div>
+      <button id="rail-toggle" class="icon-btn rail-toggle" type="button" aria-expanded="true"></button>
     </div>
 
     <nav class="tabs">
@@ -65,10 +66,15 @@
         </div>
         <div class="quick">
           <div id="quick" class="quick-row"></div>
+          <div class="quick-tools">
+            <nav id="pager" class="pager"></nav>
+            <div id="size-seg" class="seg small size-seg" role="group"></div>
+          </div>
         </div>
       </header>
       <div id="stats" class="stats"></div>
       <div id="works" class="works"></div>
+      <nav id="pager-bottom" class="pager pager-bottom"></nav>
       <div id="empty" class="empty hidden">
         <svg viewBox="0 0 120 60" aria-hidden="true"><g class="constellation"><path d="M10 44 L34 22 L58 34 L82 12 L108 28"/><circle cx="10" cy="44" r="2.4"/><circle cx="34" cy="22" r="2.4"/><circle cx="58" cy="34" r="2.4"/><circle cx="82" cy="12" r="3"/><circle cx="108" cy="28" r="2.4"/></g></svg>
         <p id="empty-title">还没有作品</p>
@@ -90,8 +96,15 @@
             <div class="label-row"><label class="label" id="upload-label">素材</label><span id="drop-hint" class="hint"></span></div>
             <div id="drop" class="drop">
               <input id="file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+              <input id="afile" type="file" accept="audio/*,.wav,.mp3,.flac,.m4a,.ogg,.aac" hidden>
+              <input id="vfile" type="file" accept="video/*,.mp4,.mov,.webm,.mkv,.m4v" hidden>
+              <!-- one tile size for everything: the uploads first (pictures, videos, sound), then the pick buttons -->
               <div id="thumbs" class="thumbs"></div>
+              <div id="vthumbs" class="thumbs"></div>
+              <div id="athumbs" class="thumbs"></div>
               <button id="pick" class="pick" type="button"><span class="ico" data-icon="upload"></span><span data-i18n="pickImage">选择图片</span><small data-i18n="pickHint">或拖进来、粘贴</small></button>
+              <button id="vpick" class="pick hidden" type="button"><span class="ico" data-icon="video"></span><span data-i18n="pickVideo">选择视频</span></button>
+              <button id="apick" class="pick hidden" type="button"><span class="ico" data-icon="audio"></span><span data-i18n="pickAudio">选择音频</span></button>
             </div>
           </div>
 
@@ -150,8 +163,11 @@
     <a id="detail-guide" class="guide-link" target="_blank" rel="noopener"><span class="ico" data-icon="info"></span><span data-i18n="guideLink">提示词规格</span></a>
     <button class="icon-btn" data-close data-i18n-title="close" title="关闭"><span class="ico" data-icon="close"></span></button>
   </div>
+  <div id="detail-inputs"></div>
   <div id="detail-fields"></div>
   <div class="dialog-actions">
+    <button id="detail-new" class="ghost" data-i18n="newFrom">做同款</button>
+    <span id="detail-extras" class="detail-extras"></span>
     <button id="detail-reseed" class="ghost" data-i18n="reseed">换种子再生成</button>
     <button id="detail-run" class="primary" data-i18n="runAgain">再生成</button>
   </div>

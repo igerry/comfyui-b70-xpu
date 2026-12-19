@@ -127,7 +127,7 @@ class Comfy:
             raise ComfyError(_explain_error(json.dumps(result)))
         return result["prompt_id"]
 
-    async def run(self, graph, on_event=None, on_submit=None, poll=1.5):
+    async def run(self, graph, on_event=None, on_submit=None, poll=0.5):
         """Submit a graph and wait for it. Returns the /history entry. Raises ComfyError on failure."""
         prompt_id = await self.submit(graph)
         if on_submit:

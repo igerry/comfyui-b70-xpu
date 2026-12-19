@@ -21,18 +21,25 @@ DEFAULT_GEN = {
     ("image", "2K", "edit"): 53,
     ("ace", 30): 109, ("ace", 60): 169, ("ace", 210): 466,
 }
-I2V_EXTRA = 20   # starting from an image: 720p 5 s took 194 s vs 174 s from text
+# A reference video rides through every sampling step: 480p 5 s with one 5 s reference video took 417 s to generate
+# against 71-78 s without (studio on the B70, single run, 2026-12-19). Not measured at other sizes or lengths.
+REF_VIDEO_FACTOR = 4.5   # extra cost per reference video, as a multiple of the same job without one
+I2V_EXTRA = 20
+# Without the speed-up LoRA (20 steps instead of 6): 480p 5 s took 149 s from text and 159 s in reference mode, against
+# 66-84 s with it (studio on the B70, single runs, 2026-12-19). Loading, encoding and decoding do not change, so the
+# whole job is about 2x, not the 20/6 of the steps; at larger sizes sampling is a bigger share and it will be more.
+FULL_FACTOR = 2.0   # starting from an image: 720p 5 s took 194 s vs 174 s from text
 
 # Prompt expansion with Qwen3.5 9B, including loading it (seconds).
 DEFAULT_EXPAND = {("image", "t2i"): 194, ("image", "edit"): 113, "video": 90, "video_ref": 90, "music3": 120, "ace": 100}
 
 
-def gen_key(task, options, n_images):
+def gen_key(task, options, n_images, n_videos=0):
     o = options or {}
     if task == "video":
-        return ("video", o.get("resolution"), o.get("seconds"), "i2v" if n_images else "t2v")
+        return ("video", o.get("resolution"), tasks.video_seconds(o), "i2v" if n_images else "t2v", o.get("turbo") is False)
     if task == "video_ref":
-        return ("video_ref", o.get("resolution"), o.get("seconds"), min(n_images, 9))
+        return ("video_ref", o.get("resolution"), tasks.video_seconds(o), min(n_images, 9), min(n_videos, 3), o.get("turbo") is False)
     if task == "image":
         return ("image", o.get("resolution"), "edit" if n_images else "t2i")
     return (task, o.get("seconds"))
@@ -44,17 +51,18 @@ def expand_key(task, n_images):
 
 def _default_gen(key):
     if key[0] == "video_ref":
-        # not measured: the video tab's figure until this machine has its own history
-        return _default_gen(("video",) + key[1:3] + ("t2v",))
+        # without reference videos not measured apart: the video tab's figure until this machine has its own history
+        return _default_gen(("video",) + key[1:3] + ("t2v", key[5])) * (1 + REF_VIDEO_FACTOR * key[4])
     if key[0] == "video":
-        _, res, sec, mode = key
+        _, res, sec, mode, full = key
         extra = I2V_EXTRA if mode == "i2v" else 0
+        k = FULL_FACTOR if full else 1
         base = DEFAULT_GEN.get(("video", res, sec))
         if base:
-            return base + extra
+            return (base + extra) * k
         ten = DEFAULT_GEN.get(("video", res, 10)) or DEFAULT_GEN[("video", "1080p", 10)]
         # 15 s not measured yet: 1.49x the frames of 10 s, and attention grows faster than the frame count
-        return ten * {5: 0.3, 10: 1, 15: 1.9}.get(sec, sec / 10) + extra
+        return (ten * {5: 0.3, 10: 1, 15: 1.9}.get(sec, sec / 10) + extra) * k
     if key[0] == "image":
         _, res, mode = key
         t2i = DEFAULT_GEN.get(("image", res, "t2i"), 40)
@@ -81,10 +89,23 @@ class Estimator:
         done = [j for j in self.jobs.list() if j.get("status") == "done" and j.get(field) and match(j)]
         return [j[field] for j in done[:HISTORY]]
 
-    def generate(self, task, options, n_images):
-        key = gen_key(task, options, n_images)
-        hist = self._history("t_gen", lambda j: gen_key(j["task"], j["options"], len(j.get("images") or [])) == key)
+    def generate(self, task, options, n_images, n_videos=0):
+        if task in ("video", "video_ref") and (options or {}).get("seconds") == "audio":
+            return self._between(task, options, n_images, n_videos)
+        key = gen_key(task, options, n_images, n_videos)
+        hist = self._history("t_gen", lambda j: gen_key(j["task"], j["options"], len(j.get("images") or []),
+                                                         len(j.get("videos") or [])) == key)
         return statistics.median(hist) if hist else _default_gen(key)
+
+    def _between(self, task, options, n_images, n_videos=0):
+        """A length that is not one of the offered ones ("match the audio"): a straight line through the estimates for
+        the offered lengths (each from this machine's history when it has some), by the frames actually made."""
+        x = tasks.h3_frames(tasks.video_seconds(options)) / 24
+        pts = [(tasks.h3_frames(s) / 24, self.generate(task, dict(options, seconds=s), n_images, n_videos))
+               for s in tasks.OPTIONS[task]["seconds"] if s != "audio"]
+        for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+            if x <= x1 or (x1, y1) == pts[-1]:
+                return max(1.0, y0 + (y1 - y0) * (x - x0) / (x1 - x0))
 
     def expand(self, task, n_images):
         key = expand_key(task, n_images)
@@ -102,7 +123,7 @@ class Estimator:
                 continue
             n += 1
             imgs = len(job.get("images") or [])
-            gen = self.generate(job["task"], job["options"], imgs)
+            gen = self.generate(job["task"], job["options"], imgs, len(job.get("videos") or []))
             if job["status"] == "queued":
                 secs += (self.expand(job["task"], imgs) if job.get("expand") else 0) + gen
             elif job["status"] == "expanding":
@@ -111,9 +132,9 @@ class Estimator:
                 secs += max(0.0, gen - (now - (job.get("gen_started") or now)))
         return n, secs
 
-    def estimate(self, task, options, n_images, expand):
+    def estimate(self, task, options, n_images, expand, n_videos=0):
         options = tasks.clean_options(task, options)
         e = self.expand(task, n_images) if expand else 0
-        g = self.generate(task, options, n_images)
+        g = self.generate(task, options, n_images, n_videos)
         n, wait = self.ahead()
         return {"expand": round(e), "generate": round(g), "total": round(e + g), "ahead_jobs": n, "ahead_seconds": round(wait)}

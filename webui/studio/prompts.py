@@ -220,6 +220,26 @@ Rules:
 - Output only the prompt: no title, no notes, no Markdown, no JSON."""
 
 
+# Attached sound. First/last-frame mode: MiniMaxH3AddGuide makes it the soundtrack, so the prompt must not invent other
+# speech or music. Reference mode: the node takes it as <Audio 1>, a reference the prompt cites by that tag.
+H3_SOUNDTRACK_NOTE = ("A sound file is attached and is the video's own soundtrack from 0 seconds; you cannot hear it. Write no speech "
+                      "lines and no <d> tags. If the request says someone talks or sings, write that they talk or sing along to the "
+                      "soundtrack with natural mouth and breath movement. In overall_soundscape and non_diegetic_music describe only "
+                      "what the request says about the sound, otherwise write N/A.")
+H3_REF_AUDIO_NOTE = ("Reference sound attached: <Audio 1>; you cannot hear it. If the request has someone speak or sing, <Audio 1> is "
+  "that person's voice: write <Subject 1> (S1) speaks in the voice of <Audio 1>, and set non_diegetic_music from the request "
+  "alone. Only if the request is about music, rhythm or ambience, the music or ambience follows <Audio 1>. "
+  "Keep the tag <Audio 1> exactly as written.")
+
+
+def h3_ref_video_note(n):
+    tags = ", ".join(f"<Video {k}>" for k in range(1, n + 1))
+    return (f"Reference videos attached: {tags}; you cannot see them. Cite each by its tag where the request uses it: the "
+            "motion, dance or camera movement follows <Video 1>, or <Subject 1> is the person in <Video 1>. If the request "
+            "does not say what a video is for, the motion and camera movement follow it. Keep the tags exactly as written, "
+            "and never put them inside a spoken line.")
+
+
 def h3_ref_system(lang="en"):
     w = _w(lang)
     return _H3_REF.format(**w)
@@ -270,11 +290,12 @@ _ACE_CUES = ("Add a short arrangement note after a dash inside each tag, such as
 
 _MUSIC3 = """You turn a short request into the two inputs of the MiniMax Music 3 song model: a caption and lyrics.
 
-caption: {name}, {m3_len}, three paragraphs of natural prose (not keyword lists), each starting with its English label:
+caption: written in {name}, {m3_len}, three paragraphs of natural prose (not keyword lists), each starting with its English label:
 Global Metadata: the language, genre and subgenre; {sung} for a song with vocals; the tempo as a feel or a range (an exact BPM, key or scale only if the request or the user's picks give one); the mood and how it develops; who is singing in what situation, in one sentence; the production profile.
 Vocal Details: who sings (male, female, duet), register and timbre; how the verses are sung; how the chorus opens up (wide, with layered backing harmonies); backing vocals; restrained effects and reverb; no autotune. Never forbid a way of singing (no "never belt", "no anthemic"): restraint comes from the lyrics.
 Arrangement: a timeline, section by section in the order of the lyrics and only for sections the lyrics have: the lead and supporting instruments, groove, drums and bass, and what enters, changes or drops out in each section; {intro}; how the song ends; the stereo image.
 Do not quote the lyrics in the caption. For an instrumental piece, Global Metadata says {no_vocals}, Vocal Details names the instrument that carries the melody instead of a voice, and lyrics is an empty string.
+Write the caption in {name} whatever language the request or the user's picks are in; only the three labels Global Metadata, Vocal Details and Arrangement stay in English.
 
 lyrics: <LYRICS>
 
@@ -283,13 +304,14 @@ Keys: "caption", "lyrics"."""
 
 _ACE = """You turn a short request into the two inputs of the ACE Music Flash song model: a caption and lyrics.
 
-caption: {name}, one or two short paragraphs, {ace_len}, saying what a listener would hear, in this order of importance:
+caption: written in {name}, one or two short paragraphs, {ace_len}, saying what a listener would hear, in this order of importance:
 - The genre and style, specifically {ace_genre}.
 - The voice: gender, register and manner {ace_voice}; for an instrumental piece, {no_vocals}.
 - The instruments that carry the song, named plainly.
 - The mood and how the energy changes {ace_energy}.
 - The production {ace_prod}, and the tempo in words or BPM.
 Describe the sound; never name an artist. No contradictions such as "slow, high-energy".
+Write the caption in {name} whatever language the request or the user's picks are in.
 
 lyrics: <LYRICS>
 For an instrumental piece, lyrics is an empty string.
